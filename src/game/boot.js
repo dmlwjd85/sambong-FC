@@ -1,6 +1,7 @@
 /** Firebase 연결과 앱 시작(initApp), 실시간 구독 */
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
+import { listenLeague } from './league.js';
 import { getFirestore, doc, collection, onSnapshot, writeBatch } from 'firebase/firestore';
 import { featureOn } from '../config/features.js';
 import { appId, INITIAL_PLAYERS, ALLOWED_PLAYERS, getSafeDocId, GENDER_MAP, STAT_BASE } from './constants.js';
@@ -168,6 +169,7 @@ if(isVisible('tabRank')) renderLeaderboard();
 if(isVisible('tabMaster')) renderMasterDashboard();
 if(isVisible('tabCompare')) window.renderCompareList();
 if(isVisible('tabSim')) window.renderSimMatchTab();
+if(isVisible('tabLeague')) window.renderLeague();
 if(isVisible('tabMasterStats')) window.renderMasterStats();
 updateNavBongChip();
 });
@@ -206,6 +208,8 @@ marqueeContainer.classList.remove('hidden');
 } else { marqueeContainer.classList.add('hidden'); }
 } else if (marqueeContainer) { marqueeContainer.classList.add('hidden'); }
 }, (error) => console.error("Event Listen Error:", error));
+
+listenLeague();
 
 onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'season'), (docSnap) => {
 const data = docSnap.data() || {};

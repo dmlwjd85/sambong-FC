@@ -56,23 +56,6 @@ h1, h2, h3, .font-display { font-family: var(--font-body); font-weight: 700; let
 
 /* 모의경기: 모바일 가로 스크롤·잘림 방지 */
 #tabSim { overflow-x: hidden; }
-.sim-tactical-strip {
-  -webkit-overflow-scrolling: touch;
-  max-width: 100%;
-}
-.sim-tactical-strip .sim-tactical-chip {
-  flex-shrink: 0;
-}
-
-#simPitchCaption {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-}
-.sim-match-log-panel .sim-broadcast-img {
-  border-color: rgba(232, 194, 113, 0.28);
-}
-.sim-match-log-panel .sim-broadcast-img:last-child {
-  box-shadow: 0 0 0 1px rgba(56, 255, 142, 0.22), 0 4px 14px rgba(0, 0, 0, 0.35);
-}
 
 .glass-panel { background: rgba(17, 41, 29, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(232, 194, 113, 0.2); }
 .locker-panel { background: linear-gradient(180deg, #2a2a35 0%, #1a1a24 100%); box-shadow: inset 0 10px 30px rgba(0,0,0,0.5); border: 2px solid #3f3f5a; }
@@ -310,11 +293,6 @@ bottom: -12px;
 font-size: 9px;
 }
 
-/* FM 감독 모드 느낌 텍스트 중계 */
-.sim-fm-log {
-color: #c9d1d9;
-text-shadow: 0 0 1px rgba(56, 255, 142, 0.15);
-}
 .item-slot-mini .item-label {
 position: absolute; bottom: -14px; font-size: 10px; font-weight: 900;
 color: inherit; opacity: 0.9; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
@@ -388,72 +366,6 @@ input[type="number"] { -moz-appearance: textfield; }
 .unachieved-card { opacity: 0.6; filter: grayscale(80%); border-color: rgba(255,255,255,0.1); }
 .unachieved-card:hover { opacity: 0.9; filter: grayscale(40%); }
 
-/* 모의경기: 골·슈퍼세이브·킬패스 이펙트 */
-.sim-pitch-fx-goal {
-  animation: simPitchGoalPulse 1.4s ease-out;
-  box-shadow: 0 0 28px rgba(250, 204, 21, 0.55), inset 0 0 12px rgba(34, 197, 94, 0.25);
-  border-radius: 0.5rem;
-}
-.sim-pitch-fx-save {
-  animation: simPitchSavePulse 1.4s ease-out;
-  box-shadow: 0 0 26px rgba(34, 211, 238, 0.5), inset 0 0 10px rgba(6, 182, 212, 0.2);
-  border-radius: 0.5rem;
-}
-.sim-pitch-fx-kp {
-  animation: simPitchKpPulse 1.2s ease-out;
-  box-shadow: 0 0 22px rgba(192, 132, 252, 0.45), inset 0 0 8px rgba(167, 139, 250, 0.2);
-  border-radius: 0.5rem;
-}
-@keyframes simPitchGoalPulse {
-  0% { transform: scale(1); filter: brightness(1); }
-  25% { transform: scale(1.015); filter: brightness(1.35); }
-  100% { transform: scale(1); filter: brightness(1); }
-}
-@keyframes simPitchSavePulse {
-  0% { transform: scale(1); filter: brightness(1); }
-  30% { transform: scale(1.012); filter: brightness(1.25) hue-rotate(-8deg); }
-  100% { transform: scale(1); filter: brightness(1); }
-}
-@keyframes simPitchKpPulse {
-  0% { transform: scale(1); }
-  35% { transform: scale(1.008); }
-  100% { transform: scale(1); }
-}
-.sim-badge-pulse { animation: simBadgePop 0.9s ease-out; }
-@keyframes simBadgePop {
-  0% { transform: scale(0.85); opacity: 0.6; }
-  40% { transform: scale(1.12); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
-.sim-broadcast-img--goal {
-  border-color: rgba(250, 204, 21, 0.65) !important;
-  animation: simBroadcastGoalIn 0.85s ease-out;
-  box-shadow: 0 4px 24px rgba(34, 197, 94, 0.35), 0 0 12px rgba(250, 204, 21, 0.25);
-}
-.sim-broadcast-img--save {
-  border-color: rgba(34, 211, 238, 0.65) !important;
-  animation: simBroadcastSaveIn 0.8s ease-out;
-  box-shadow: 0 4px 20px rgba(6, 182, 212, 0.35);
-}
-.sim-broadcast-img--kp {
-  border-color: rgba(192, 132, 252, 0.65) !important;
-  animation: simBroadcastKpIn 0.75s ease-out;
-  box-shadow: 0 4px 18px rgba(124, 58, 237, 0.3);
-}
-@keyframes simBroadcastGoalIn {
-  0% { transform: translateY(8px) scale(0.96); opacity: 0.5; }
-  50% { transform: translateY(-2px) scale(1.02); opacity: 1; }
-  100% { transform: translateY(0) scale(1); opacity: 1; }
-}
-@keyframes simBroadcastSaveIn {
-  0% { transform: translateX(-6px); opacity: 0.55; }
-  60% { transform: translateX(2px); opacity: 1; }
-  100% { transform: translateX(0); opacity: 1; }
-}
-@keyframes simBroadcastKpIn {
-  0% { transform: scale(0.94); opacity: 0.6; }
-  100% { transform: scale(1); opacity: 1; }
-}
 
 /* 커리어 카드 티어 오라 */
 .card-aura { filter: drop-shadow(0 10px 18px rgba(0,0,0,0.45)); }
@@ -479,105 +391,8 @@ input[type="number"] { -moz-appearance: textfield; }
 }
 
 /* 모의경기: 고정 레드팀 vs 블루팀 배너 */
-.sim-vs-lock {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 0.6rem;
-  align-items: stretch;
-}
-.sim-team-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  border-radius: 1rem;
-  padding: 0.7rem 0.9rem;
-  min-height: 3.4rem;
-}
-.sim-team-banner--red {
-  background: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 42%, #450a0a 100%);
-  border: 1px solid rgba(252,165,165,0.45);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 8px 20px rgba(127,29,29,0.35);
-}
-.sim-team-banner--blue {
-  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 42%, #0f172a 100%);
-  border: 1px solid rgba(147,197,253,0.45);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 8px 20px rgba(30,58,138,0.35);
-}
-.sim-vs-badge {
-  align-self: center;
-  font-family: var(--font-num);
-  letter-spacing: 0.18em;
-  font-size: 1.35rem;
-  color: #fde68a;
-  text-shadow: 0 0 12px rgba(250,204,21,0.55);
-}
 
 /* TV 중계 스코어보드 */
-.sim-scoreboard {
-  flex-wrap: wrap;
-  align-items: stretch;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 1rem;
-  border: 1px solid rgba(250,204,21,0.35);
-  background: linear-gradient(180deg, #0b1220 0%, #020617 100%);
-  box-shadow: 0 12px 28px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
-}
-#simScoreBar:not(.hidden) {
-  display: flex;
-}
-.sim-scoreboard-side {
-  flex: 1 1 8rem;
-  min-width: 7rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0.55rem 0.75rem;
-  font-family: var(--font-body);
-  font-weight: 700;
-}
-.sim-scoreboard-side--red {
-  background: linear-gradient(90deg, rgba(185,28,28,0.92), rgba(127,29,29,0.35));
-}
-.sim-scoreboard-side--blue {
-  background: linear-gradient(90deg, rgba(30,58,138,0.35), rgba(37,99,235,0.92));
-}
-.sim-scoreboard-kit {
-  font-family: var(--font-num);
-  font-size: 14px;
-  letter-spacing: 0.18em;
-  opacity: 0.85;
-}
-.sim-scoreboard-mid {
-  min-width: 6.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: radial-gradient(circle at 50% 0%, rgba(250,204,21,0.18), transparent 70%);
-  border-left: 1px solid rgba(250,204,21,0.25);
-  border-right: 1px solid rgba(250,204,21,0.25);
-  padding: 0.35rem 0.8rem;
-}
-
-.sim-clock-led {
-  font-variant-numeric: tabular-nums;
-  background: linear-gradient(180deg, #111827, #020617);
-  box-shadow: inset 0 0 18px rgba(250,204,21,0.12), 0 0 16px rgba(250,204,21,0.15);
-}
-
-.sim-hud-tile {
-  background: linear-gradient(180deg, rgba(15,23,42,0.92), rgba(2,6,23,0.92));
-  border: 1px solid rgba(148,163,184,0.22);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
-}
-
-#simPitchPanel {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(250,204,21,0.08), transparent 42%),
-    linear-gradient(180deg, #10261a 0%, #050a08 100%) !important;
-}
 
 .feature-hidden { display: none !important; }
 

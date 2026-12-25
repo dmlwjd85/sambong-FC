@@ -1,10 +1,7 @@
 /** 모의경기 명단과 팀 자동 편성 */
 import { SIM_TEAM_KEYS, isSimTeamKey, simTeamInfo } from '../constants.js';
 import { buildTeams, pickLineup, TEAM_MODES } from '../teamBuilder.js';
-import { paintSimOrientButton } from './liveScene.js';
 import { getOVRForPos, getBonusStats, getStat } from '../stats.js';
-import { ensureSimFieldPositions } from './formation.js';
-import { resetSimPitchCanvas } from './pitch.js';
 import { getOVR, getPosColor } from '../stats.js';
 import { triggerConfetti } from '../ui.js';
 import { escapeHtml } from '../utils.js';
@@ -64,27 +61,6 @@ export function getSimMatchRoster(slot) {
 return getSimLineup(slot).starters;
 }
 
-/** 모의경기 탭: 인원 수 + 팀 분류 보드(라커와 동일 UI) */
-/** 대진 고르기: 선수가 있는 팀이 3팀 이상일 때만 보임 */
-function renderSimMatchupPicker() {
-const box = document.getElementById('simMatchupPicker');
-if (!box) return;
-const used = SIM_TEAM_KEYS.filter((k) => (window.allPlayersData || []).some((p) => p.simTeam === k));
-const m = window.simMatchup;
-if (!used.includes(m.home)) m.home = used[0] || 'A';
-if (!used.includes(m.away) || m.away === m.home) m.away = used.find((k) => k !== m.home) || 'B';
-if (used.length < 3) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-const opt = (sel) => used.map((k) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${simTeamInfo(k).name}</option>`).join('');
-box.classList.remove('hidden');
-box.innerHTML = `<div class="flex items-center gap-2 flex-wrap text-sm">
-<span class="text-xs font-bold text-amber-300 shrink-0">대진</span>
-<select id="simPickHome" onchange="window.setSimMatchup('home', this.value)" class="flex-1 min-w-[7rem] min-h-[44px] bg-red-950/60 border border-red-700/60 rounded-lg px-2 text-white font-bold" aria-label="홈 팀">${opt(m.home)}</select>
-<span class="text-slate-400 font-display">VS</span>
-<select id="simPickAway" onchange="window.setSimMatchup('away', this.value)" class="flex-1 min-w-[7rem] min-h-[44px] bg-blue-950/60 border border-blue-700/60 rounded-lg px-2 text-white font-bold" aria-label="원정 팀">${opt(m.away)}</select>
-</div>
-<p class="text-[11px] text-slate-500 mt-1.5">경기장에서는 왼쪽 팀이 빨강, 오른쪽 팀이 파랑 조끼를 입어요.</p>`;
-}
-
 window.setSimMatchup = (side, key) => {
 if (!isSimTeamKey(key)) return;
 const m = window.simMatchup;
@@ -92,89 +68,6 @@ if (side === 'home') { if (key === m.away) m.away = m.home; m.home = key; }
 else { if (key === m.home) m.home = m.away; m.away = key; }
 window.renderSimMatchTab();
 };
-
-/** 경기 탭의 팀 이름 자리 채우기 */
-function paintSimSlotNames() {
-document.querySelectorAll('[data-sim-slot-name]').forEach((el) => { el.textContent = simSlotName(el.getAttribute('data-sim-slot-name')); });
-document.querySelectorAll('[data-sim-slot-short]').forEach((el) => { const ti = simTeamInfo(simSlotTeam(el.getAttribute('data-sim-slot-short'))); el.textContent = ti.short; el.style.color = ti.hex; });
-}
-
-const ROLE_KR = { Goleiro: 'GK', Fixo: 'DF', Ala: 'MF', Pivo: 'FW', 미정: '?' };
-
-/** 출전 5명 + 교체 명단 */
-function lineupHtml(slot) {
-const { starters, bench } = getSimLineup(slot);
-if (!starters.length) return '<p class="text-xs text-slate-500">분류표에서 이 팀에 선수를 넣어 주세요.</p>';
-const row = (p, role, isBench) => {
-const off = !isBench && p.natPos && p.natPos !== role && p.natPos !== '미정';
-return `<div class="flex items-center gap-2 text-[13px] min-h-[30px]">
-<span class="text-[10px] font-black w-8 text-center rounded ${isBench ? 'bg-slate-800 text-slate-400' : 'bg-black/40 text-amber-200'} shrink-0">${isBench ? '교체' : ROLE_KR[role]}</span>
-<span class="${isBench ? 'text-slate-300' : 'text-white font-bold'} truncate flex-1 min-w-0">${escapeHtml(p.name)}</span>
-${off ? `<span class="text-[10px] text-amber-400 shrink-0" title="원래 포지션">원래 ${ROLE_KR[p.natPos] || '?'}</span>` : ''}
-<span class="font-oswald text-fut-gold shrink-0">${getOVR(p)}</span>
-</div>`;
-};
-return starters.map((p) => row(p, p.pos, false)).join('') + bench.sort((a, b) => getOVR(b) - getOVR(a)).map((p) => row(p, p.pos, true)).join('');
-}
-
-window.renderSimMatchTab = () => {
-renderSimMatchupPicker();
-paintSimOrientButton();
-paintSimSlotNames();
-const na = countSimTeam('A');
-const nb = countSimTeam('B');
-const ca = document.getElementById('simCountA');
-const cb = document.getElementById('simCountB');
-const note = (n) => (n === 0 ? '선수 없음' : n < 5 ? `${n}명 · 모자란 자리는 자동 보조 선수가 뛰어요` : `${n}명 · 출전 5명${n > 5 ? `, 교체 ${n - 5}명 (지치면 교체돼요)` : ''}`);
-if (ca) ca.textContent = note(na);
-if (cb) cb.textContent = note(nb);
-const la = document.getElementById('simLineupA');
-const lb = document.getElementById('simLineupB');
-if (la) la.innerHTML = lineupHtml('A');
-if (lb) lb.innerHTML = lineupHtml('B');
-window.renderSimTeamBoards();
-const rawTA = getSimMatchRoster('A');
-const rawTB = getSimMatchRoster('B');
-const padTA = padSimRosterWithBots(rawTA, 'A');
-const padTB = padSimRosterWithBots(rawTB, 'B');
-ensureSimFieldPositions(padTA.roster, padTB.roster);
-window.renderSimTacticalStrips();
-window.drawSimTacticalBoard();
-const slog = document.getElementById('simMatchLog');
-if (slog && slog.children.length === 0) resetSimPitchCanvas();
-const brief = document.getElementById('simPrematchBrief');
-if (brief && padTA.roster.length && padTB.roster.length) {
-const nameA = simSlotName('A');
-const nameB = simSlotName('B');
-const oa = Math.round(padTA.roster.reduce((s, p) => s + getOVR(p), 0) / padTA.roster.length);
-const ob = Math.round(padTB.roster.reduce((s, p) => s + getOVR(p), 0) / padTB.roster.length);
-const starA = [...padTA.roster].sort((a, b) => getOVR(b) - getOVR(a))[0];
-const starB = [...padTB.roster].sort((a, b) => getOVR(b) - getOVR(a))[0];
-const fav = oa === ob ? '팽팽한 전력' : (oa > ob ? `${nameA}이 OVR ${oa - ob} 우세` : `${nameB}이 OVR ${ob - oa} 우세`);
-brief.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-2"><span class="text-[10px] font-black tracking-widest text-amber-300">PRE-MATCH · ${nameA} VS ${nameB}</span><span class="text-[11px] text-slate-300">${fav}</span></div>
-<div class="grid grid-cols-3 gap-2 text-center mb-2">
-<div><div class="text-red-300 font-black text-lg">${oa}</div><div class="text-[10px] text-slate-500">${nameA} 출전 평균</div></div>
-<div class="text-[10px] text-slate-400 self-center">VS</div>
-<div><div class="text-blue-300 font-black text-lg">${ob}</div><div class="text-[10px] text-slate-500">${nameB} 출전 평균</div></div>
-</div>
-<p class="text-[12px] text-slate-300">핵심 매치업: <b class="text-red-200">${escapeHtml(starA.name)}</b> (OVR ${getOVR(starA)}) vs <b class="text-blue-200">${escapeHtml(starB.name)}</b> (OVR ${getOVR(starB)}). 슈팅은 슈팅/반사신경, 패스는 패스/가로채기 맞대결로 판정하고, 많이 뛰면 지쳐서 교체돼요.</p>`;
-}
-};
-
-/** 모의경기 포지션 약칭 (중계용) */
-export function simPosShort(p) {
-const m = { Goleiro: '골키퍼', Fixo: '픽소', Ala: '아라', Pivo: '피보', 미정: '미정' };
-return m[p.pos] || '미정';
-}
-
-export function simPickTwoDistinct(players) {
-if (players.length < 2) return [players[0], players[0]];
-const a = players[Math.floor(Math.random() * players.length)];
-let b = players[Math.floor(Math.random() * players.length)];
-let guard = 0;
-while (b.id === a.id && guard++ < 12) b = players[Math.floor(Math.random() * players.length)];
-return [a, b];
-}
 
 /** 실제 소속 선수만으로 5명 미만일 때 시뮬용 가상 팀원으로 채움 (서버·기록 없음) */
 export function padSimRosterWithBots(realRoster, teamLetter) {

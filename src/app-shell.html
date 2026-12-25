@@ -143,7 +143,8 @@
 <!-- 포지션 추천 -->
 <div class="mt-2" id="posRecommendBox">
 <div class="flex items-center justify-between gap-2 mb-1">
-<h3 class="fm-section-title">포지션별 OVR · <span class="text-emerald-300 normal-case tracking-normal" id="posRecommendText">추천</span></h3>
+<h3 class="fm-section-title min-w-0 truncate">포지션별 OVR · <span class="text-emerald-300 normal-case tracking-normal" id="posRecommendText">추천</span></h3>
+<button type="button" onclick="window.openCoachReport()" class="cr-open"><i class="fa-solid fa-clipboard-user mr-1"></i>코치 리포트</button>
 <button type="button" id="btnApplyRecommend" class="hidden min-h-[32px] px-2.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">추천으로 바꾸기</button>
 </div>
 <div class="grid grid-cols-4 gap-1" id="posRecommendGrid"></div>
@@ -462,163 +463,16 @@
 </div>
 </div>
 
-<div id="tabSim" class="hidden space-y-6 w-full min-w-0 overflow-x-hidden box-border">
-<div class="glass-panel p-3 sm:p-8 rounded-3xl border-t-4 border-t-amber-500 relative overflow-hidden max-w-full min-w-0">
-<div class="absolute -top-24 -right-10 w-72 h-72 bg-amber-600/15 rounded-full blur-3xl pointer-events-none"></div>
-<div class="relative z-10">
-<h3 class="text-2xl sm:text-3xl font-display text-amber-400 mb-1 flex items-center gap-3">
-<i class="fa-solid fa-clipboard-list"></i> 매치 센터
-</h3>
-<p class="text-[11px] text-slate-400 mb-3">능력치로 겨루는 연습 경기예요.</p>
-<div id="simPrematchBrief" class="mb-4 rounded-2xl border border-amber-700/40 bg-gradient-to-br from-slate-950 to-emerald-950/30 p-3 sm:p-4 text-xs text-slate-300 leading-relaxed break-keep">팀을 고른 뒤 경기 시작을 누르면, 전력 비교와 핵심 매치업이 여기에 표시됩니다.</div>
-<div id="simMatchupPicker" class="hidden mb-3 rounded-xl border border-amber-700/40 bg-slate-950/60 p-2.5"></div>
-<div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
-<label class="flex items-center justify-between gap-2 rounded-xl border border-amber-700/40 bg-amber-950/20 px-3 py-2 text-[12px] text-amber-100 min-h-[44px]">
-<span class="font-bold">경기 속도</span>
-<select id="simSpeed" class="bg-slate-900 border border-amber-700/50 rounded-lg px-2 py-1.5 text-white text-[12px]">
-<option value="real">실감 (약 5분)</option>
-<option value="normal" selected>보통 (약 3분)</option>
-<option value="fast">빠르게 (약 1분)</option>
-</select>
-</label>
-<label class="flex items-center justify-between gap-2 rounded-xl border border-red-800/40 bg-red-950/20 px-3 py-2 text-[12px] text-red-100 min-h-[44px]">
-<span class="font-bold"><span data-sim-slot-short="A">레드</span> 전술 템포</span>
-<select id="simMentalityA" class="bg-slate-900 border border-red-700/50 rounded-lg px-2 py-1.5 text-white text-[12px]">
-<option value="defend">수비적</option>
-<option value="balanced" selected>밸런스</option>
-<option value="attack">공격적</option>
-</select>
-</label>
-<label class="flex items-center justify-between gap-2 rounded-xl border border-blue-800/40 bg-blue-950/20 px-3 py-2 text-[12px] text-blue-100 min-h-[44px]">
-<span class="font-bold"><span data-sim-slot-short="B">블루</span> 전술 템포</span>
-<select id="simMentalityB" class="bg-slate-900 border border-blue-700/50 rounded-lg px-2 py-1.5 text-white text-[12px]">
-<option value="defend">수비적</option>
-<option value="balanced" selected>밸런스</option>
-<option value="attack">공격적</option>
-</select>
-</label>
-</div>
-
-<div class="sim-vs-lock mb-4 min-w-0">
-<div class="sim-team-banner sim-team-banner--red">
-<div>
-<div class="text-[9px] font-black tracking-[0.28em] text-red-100/80">HOME</div>
-<div class="font-display text-red-50 text-xl sm:text-2xl leading-none" data-sim-slot-name="A">레드팀</div>
-</div>
-</div>
-<div class="sim-vs-badge">VS</div>
-<div class="sim-team-banner sim-team-banner--blue">
-<div class="text-right">
-<div class="text-[9px] font-black tracking-[0.28em] text-blue-100/80">AWAY</div>
-<div class="font-display text-blue-50 text-xl sm:text-2xl leading-none" data-sim-slot-name="B">블루팀</div>
-</div>
-</div>
-</div>
-<input type="hidden" id="simTeamAName" data-sim-team="A" name="simMatchTeamA" value="레드팀"/>
-<input type="hidden" id="simTeamBName" data-sim-team="B" name="simMatchTeamB" value="블루팀"/>
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mb-4 min-w-0">
-<div class="rounded-2xl border border-red-900/50 bg-red-950/30 p-3 sm:p-4 min-w-0">
-<div class="flex items-center justify-between gap-2 mb-2 border-b border-red-800/40 pb-2 min-w-0">
-<span class="font-display text-red-400 text-base sm:text-lg"><span data-sim-slot-name="A">레드팀</span> 출전</span>
-</div>
-<p class="text-[10px] text-slate-500 mb-2" id="simCountA">대기 중…</p>
-<div id="simLineupA" class="space-y-0.5"></div>
-</div>
-<div class="rounded-2xl border border-blue-900/50 bg-blue-950/30 p-3 sm:p-4 min-w-0">
-<div class="flex items-center justify-between gap-2 mb-2 border-b border-blue-800/40 pb-2 min-w-0">
-<span class="font-display text-blue-400 text-base sm:text-lg"><span data-sim-slot-name="B">블루팀</span> 출전</span>
-</div>
-<p class="text-[10px] text-slate-500 mb-2" id="simCountB">대기 중…</p>
-<div id="simLineupB" class="space-y-0.5"></div>
-</div>
-</div>
-<details id="simBoardDetails" class="sim-fold group mb-4 rounded-2xl border border-amber-700/35 bg-slate-900/50 shadow-inner min-w-0 max-w-full overflow-x-hidden">
+<div id="tabSim" class="hidden w-full min-w-0 overflow-x-hidden box-border space-y-3">
+<div id="mcBody" class="space-y-3 min-w-0"></div>
+<details id="simBoardDetails" class="sim-fold group fm-panel min-w-0 max-w-full overflow-x-hidden">
 <summary class="flex items-center justify-between gap-2 min-h-[48px] px-3 sm:px-4 cursor-pointer select-none text-sm font-bold text-amber-200"><span><i class="fa-solid fa-people-group mr-2"></i>팀 분류표 (선수 옮기기)</span><i class="fa-solid fa-chevron-down transition group-open:rotate-180 text-slate-400"></i></summary>
 <div id="simTeamBoardTab" class="px-3 pb-3 sm:px-4 sm:pb-4 min-w-0"></div>
 </details>
-
-<details id="simTacticalDetails" class="sim-fold group mb-4 rounded-2xl border border-cyan-800/40 bg-slate-950/70 shadow-inner min-w-0 max-w-full overflow-x-hidden">
-<summary class="flex items-center justify-between gap-2 min-h-[48px] px-3 sm:px-4 cursor-pointer select-none text-sm font-bold text-cyan-300"><span><i class="fa-solid fa-chess-board mr-2"></i>경기 시작 위치 (포메이션)</span><i class="fa-solid fa-chevron-down transition group-open:rotate-180 text-slate-400"></i></summary>
-<div id="simTacticalSection" class="px-3 pb-3 sm:px-4 sm:pb-4 min-w-0 max-w-full overflow-x-hidden">
-<button type="button" onclick="window.switchAppTab('match','tabTactics')" class="w-full min-h-[44px] mb-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-slate-900 font-bold text-sm"><i class="fa-solid fa-chalkboard mr-1"></i>전술판에서 작전 설명하기 (선수·공 움직이기)</button>
-<p class="text-xs font-bold text-cyan-300 mb-2 flex flex-wrap items-center gap-2"><i class="fa-solid fa-chess-board"></i> 전술 보드 <span class="text-[10px] font-normal text-slate-500">출전 명단을 필드로 드래그해 배치 · 로컬 저장</span></p>
-<div class="flex flex-col gap-2 mb-2 min-w-0">
-<div class="min-w-0">
-<span class="text-[10px] font-bold text-red-400 mr-2" data-sim-slot-short="A">레드</span>
-<div id="simTacticalStripA" class="flex gap-1 overflow-x-auto overflow-y-hidden pb-1 sim-tactical-strip -mx-0.5 px-0.5 min-h-[2.25rem]"></div>
-</div>
-<div class="min-w-0">
-<span class="text-[10px] font-bold text-blue-400 mr-2" data-sim-slot-short="B">블루</span>
-<div id="simTacticalStripB" class="flex gap-1 overflow-x-auto overflow-y-hidden pb-1 sim-tactical-strip -mx-0.5 px-0.5 min-h-[2.25rem]"></div>
-</div>
-</div>
-<div class="relative w-full max-w-full overflow-hidden rounded-xl border border-emerald-800/40 bg-[#0a1210] touch-manipulation">
-<canvas id="simTacticalCanvas" width="800" height="360" class="w-full h-auto max-h-[min(48vh,440px)] object-contain block mx-auto select-none"></canvas>
-</div>
-<div class="flex flex-wrap gap-2 mt-2">
-<button type="button" id="btnSimFormationReset" class="text-[10px] sm:text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-600 hover:bg-slate-700">기본 포메이션</button>
-</div>
-<p class="text-[9px] text-slate-500 mt-1.5 leading-snug">필드 위 원을 드래그해 위치를 바꿉니다. 경기 중에는 아래 경기장에서 포지션·능력치 반영 움직임이 표시됩니다.</p>
-</div>
-</details>
-<div id="simClockWrap" class="hidden mb-3 flex justify-center">
-<div id="simMatchClock" class="sim-clock-led font-bebas text-xl sm:text-2xl text-amber-300 px-6 py-2.5 rounded-xl border border-amber-600/50 tracking-widest">전반 00:00</div>
+<p class="text-[11px] text-slate-500">모의경기 결과는 선수 능력치와 진짜 경기 기록에 들어가지 않아요.</p>
 </div>
 
-<div class="flex flex-wrap gap-2 mb-4">
-<button type="button" id="btnSimStart" onclick="window.runSimMatch()" class="bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold px-5 py-2 rounded-lg shadow-lg">경기 시작</button>
-<button type="button" onclick="window.simClearLog()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold px-3 py-2 rounded-lg border border-slate-600">중계 지우기</button>
-</div>
-
-<div id="simScoreBar" class="hidden sim-scoreboard mb-3 max-w-full min-w-0">
-<div class="sim-scoreboard-side sim-scoreboard-side--red">
-<span class="sim-scoreboard-kit">HOME</span>
-<span id="simScoreAName" class="text-red-50 text-lg sm:text-2xl">레드팀</span>
-</div>
-<div class="sim-scoreboard-mid">
-<span id="simScoreNums" class="font-bebas text-2xl sm:text-4xl text-fut-gold">0 - 0</span>
-</div>
-<div class="sim-scoreboard-side sim-scoreboard-side--blue">
-<span id="simScoreBName" class="text-blue-50 text-lg sm:text-2xl">블루팀</span>
-<span class="sim-scoreboard-kit">AWAY</span>
-</div>
-</div>
-<div id="simLiveHud" class="hidden mb-3 grid grid-cols-3 gap-2 text-center">
-<div class="sim-hud-tile rounded-xl py-2"><div class="text-[9px] text-slate-500 font-bold">점유율</div><div id="simHudPoss" class="text-sm font-black text-emerald-300">50-50</div></div>
-<div class="sim-hud-tile rounded-xl py-2"><div class="text-[9px] text-slate-500 font-bold">슈팅 (유효)</div><div id="simHudShots" class="text-sm font-black text-amber-200">0-0 (0-0)</div></div>
-<div class="sim-hud-tile rounded-xl py-2"><div class="text-[9px] text-slate-500 font-bold">예상득점 xG</div><div id="simHudXg" class="text-sm font-black text-cyan-200">0.00-0.00</div></div>
-</div>
-
-<div id="simPostMatchStats" class="hidden mb-3 rounded-xl border border-amber-600/40 bg-gradient-to-br from-slate-900/95 to-black/80 p-3 shadow-lg"></div>
-
-<!-- 시뮬레이션: 상단 경기장(캔버스) / 하단 텍스트 중계 -->
-<div id="simLiveSplit" class="flex flex-col gap-3 w-full min-w-0 max-w-full min-h-[min(78vh,820px)] overflow-x-hidden box-border">
-<div id="simPitchPanel" class="flex flex-col rounded-2xl border border-emerald-500/30 overflow-hidden shrink-0 w-full max-w-full ring-1 ring-emerald-900/40 box-border">
-<div class="flex items-center justify-between px-2 sm:px-3 py-2 bg-gradient-to-r from-red-950/70 via-black/60 to-blue-950/70 border-b border-emerald-800/60 gap-2 min-w-0">
-<span class="text-[11px] sm:text-xs text-slate-100 font-bold truncate min-w-0"><span class="text-red-300" data-sim-slot-short="A">레드</span> <b id="simPitchScore" class="font-bebas text-lg text-fut-gold mx-1 align-middle">0 - 0</b> <span class="text-sky-300" data-sim-slot-short="B">블루</span></span>
-<div class="flex items-center gap-1.5 shrink-0">
-<span id="simPitchBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-800 text-slate-300 shrink-0">대기</span>
-<div class="seg" role="radiogroup" aria-label="경기장 방향"><button type="button" data-orient="portrait" onclick="window.simSetOrient('portrait')"><i class="fa-solid fa-mobile-screen-button"></i> 세로</button><button type="button" data-orient="landscape" onclick="window.simSetOrient('landscape')"><i class="fa-solid fa-mobile-screen-button fa-rotate-90"></i> 가로</button></div>
-</div>
-</div>
-<div class="px-3 py-2 bg-black/60 border-b border-emerald-900/50 min-h-[48px] flex items-center gap-2">
-<i class="fa-solid fa-microphone-lines text-amber-300 shrink-0"></i>
-<p id="simPitchCaption" class="text-sm text-white font-bold leading-snug break-keep">경기 시작을 누르면 선수들이 움직이며 중계해요</p>
-</div>
-<div class="relative min-w-0 flex items-center justify-center p-1 sm:p-2 overflow-hidden bg-[#06101c]">
-<canvas id="simPitchCanvas" width="800" height="360" class="block max-w-full"></canvas>
-</div>
-
-</div>
-<div class="flex flex-col flex-1 min-h-0 min-h-[240px]">
-<p class="text-[10px] text-slate-500 mb-1 font-bold">텍스트 중계</p>
-<div id="simMatchLog" class="sim-match-log-panel rounded-xl border border-slate-700 bg-[#0a1628] p-3 flex-1 min-h-[min(42vh,400px)] max-h-[min(48vh,520px)] overflow-y-auto custom-scrollbar shadow-inner flex flex-col items-stretch gap-2"></div>
-</div>
-</div>
-<p class="text-[10px] text-slate-500 mt-2">※ 모의 결과는 서버 기록에 반영되지 않으며, 재미용 시뮬레이션입니다.</p>
-</div>
-</div>
-</div>
+<div id="tabLeague" class="hidden w-full min-w-0"><div id="leagueBody" class="space-y-3 min-w-0"></div></div>
 
 <!-- 🛠️ 탭 3: 꾸미기 상점 & 제련소 -->
 <div id="tabTactics" class="hidden space-y-4 w-full min-w-0">

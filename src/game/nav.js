@@ -5,7 +5,7 @@ import { renderLeaderboard, renderMasterDashboard } from './records.js';
 import { openTacticsBoard } from './sim/tacticsBoard.js';
 
 window.switchTab = (tabId) => {
-['tabWorkspace', 'tabTips', 'tabShop', 'tabAchievements', 'tabRank', 'tabCompare', 'tabSim', 'tabTactics', 'tabGuide', 'tabMaster', 'tabMasterStats'].forEach(id => {
+['tabWorkspace', 'tabTips', 'tabShop', 'tabAchievements', 'tabRank', 'tabCompare', 'tabSim', 'tabLeague', 'tabTactics', 'tabGuide', 'tabMaster', 'tabMasterStats'].forEach(id => {
 document.getElementById(id)?.classList.add('hidden');
 });
 document.getElementById(tabId)?.classList.remove('hidden');
@@ -36,6 +36,7 @@ if(tabId === 'tabAchievements') window.renderAchievements();
 if(tabId === 'tabRank') renderLeaderboard();
 if(tabId === 'tabCompare') window.renderCompareList();
 if(tabId === 'tabSim') window.renderSimMatchTab();
+if(tabId === 'tabLeague') window.renderLeague();
 if(tabId === 'tabTactics') openTacticsBoard();
 if(tabId === 'tabMaster') renderMasterDashboard();
 if(tabId === 'tabMasterStats') window.renderMasterStats();
@@ -47,7 +48,8 @@ window.appNav = { hub: 'home', sub: null };
 function getAppHubChips(hub) {
 if (hub === 'match') {
 return [
-{ id: 'tabSim', label: '매치 센터' },
+{ id: 'tabSim', label: '모의경기' },
+{ id: 'tabLeague', label: '리그' },
 { id: 'tabTactics', label: '전술판' }
 ];
 }
@@ -152,6 +154,7 @@ const MENU_ITEMS = [
 { key: 'teams', label: '팀 짜기', icon: 'fa-scale-balanced', hub: 'home', page: 'tabWorkspace', scroll: 'teamBuilderPanel' },
 { key: 'board', label: '분류표', icon: 'fa-people-group', hub: 'home', page: 'tabWorkspace', scroll: 'lockerSimTeamsPreview' },
 { key: 'match', label: '매치', icon: 'fa-futbol', hub: 'match', page: 'tabSim' },
+{ key: 'league', label: '리그', icon: 'fa-table-list', hub: 'match', page: 'tabLeague' },
 { key: 'tactics', label: '전술판', icon: 'fa-chalkboard', hub: 'match', page: 'tabTactics' },
 { key: 'trophy', label: '트로피', icon: 'fa-trophy', hub: 'career', page: 'tabAchievements' },
 { key: 'compare', label: '비교', icon: 'fa-code-compare', hub: 'career', page: 'tabCompare' },
