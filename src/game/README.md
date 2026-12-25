@@ -24,7 +24,13 @@
 | `sim/playbook.js` | 공격 패턴(에이트·파랄렐라·피보 등)과 수비 노트, 조사(josa) 고르기 |
 | `sim/match.js` | 모의경기 진행(`runSimMatch`): 엔진을 조금 앞서 돌리며 화면에 맞춰 보여 줌. 보기 방식(전체/주요 장면/빠르게/결과), 작전·교체·외치기·하프타임 대화, 만화 한 컷 |
 | `sim/matchdayShell.js` | 전체 화면 중계 틀(점수판·흐름·자막·아래 탭·판). 배드민턴과 같은 파일 |
-| `sim/matchView.js`, `sim/liveScene.js` | 엔진의 순간들을 이어 그리는 경기장. 가로/세로 보기, 전술판도 같은 코트 그림을 씀 |
+| `sim/matchView.js` | 도트 선수들이 뛰는 경기 화면. 엔진보다 조금 뒤를 보여 주며 앞일을 미리 읽어(plan) 차는 동작과 공이 떠나는 때를 맞춤 |
+| `sim/liveScene.js` | 전술판이 쓰는 번호표 코트 그림 (matchView의 바탕 클래스) |
+| `sim/pixel/athleteDraw.js` | 도트 선수 그리개: 관절 자세를 100×85칸의 그림으로 (여덟 방향, 음영 4단계, 얼굴·머리·등번호). DOM 없이 돌아가 검사 가능 |
+| `sim/pixel/poses.js` | 동작 모음(달리기·드리블·패스·슛·태클·다이빙·환호 등). `hit`은 공에 닿는 때 |
+| `sim/pixel/athleteSprites.js` | 라커룸 얼굴 → 도트 머리 모양, 팀 유니폼, 그린 장 모아 두기, 그림자·고리·공 |
+| `sim/pixel/gym.js` | 광고판·관중석·이름표 |
+| `sim/pixel/futsalCourt.js` | 풋살 도트 바닥과 골대 |
 | `sim/commentary.js` | 엔진 이벤트 → 중계 문장과 전술 노트 |
 | `sim/assistant.js` | 조수 코치 조언, 상대 살펴보기, 추천 작전, 이길 확률 |
 | `sim/charts.js`, `sim/matchReport.js` | 통계 막대·흐름·슛 지도 등 그림과 경기 후 분석 화면 |

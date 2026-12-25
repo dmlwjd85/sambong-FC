@@ -105,7 +105,7 @@ export function openMatchday(cfg) {
       cfg.onPause?.(on, why);
     },
     setSpeed(k) { el.querySelectorAll('[data-md="speed"]').forEach((b) => { const on = b.dataset.k === k; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on); }); },
-    toast(html, cls = '') { const t = document.createElement('div'); t.className = `md-toast ${cls}`; t.innerHTML = html; const box = $('mdToasts'); while (box.children.length > 1) box.firstChild.remove(); box.appendChild(t); setTimeout(() => t.remove(), 3400); },
+    toast(html, cls = '') { const t = document.createElement('div'); t.className = `md-toast ${cls}`; t.innerHTML = html; const box = $('mdToasts'); if (!box.children.length || window.innerWidth < 1024) box.classList.toggle('is-top', box.parentElement?.dataset.low === '1'); const keep = window.innerWidth >= 1024 ? 1 : 0; while (box.children.length > keep) box.firstChild.remove(); box.appendChild(t); setTimeout(() => t.remove(), 3400); },
     badge(k, text) { const e = el.querySelector(`.md-nav [data-k="${k}"] em`); if (!e) return; e.textContent = text || ''; e.classList.toggle('hidden', !text); },
     overlay(html, cls = '') { const o = $('mdOver'); o.className = `md-over ${cls}`; $('mdOverIn').innerHTML = html; $('mdOverIn').scrollTop = 0; },
     hideOverlay() { $('mdOver').classList.add('hidden'); $('mdOverIn').innerHTML = ''; },
