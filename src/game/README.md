@@ -34,7 +34,7 @@
 | `sim/tacticsBoard.js` | 감독용 전술판: 선수·공 끌기, 달리기/패스 화살표, 장면 저장·재생, 전체 화면, 경기 시작 위치로 저장 |
 | `league.js` | 모의 리그 화면. 감독이 진행하고 Firestore `config/simLeague`에 저장해 모두에게 보임 |
 | `leagueCore.js`, `leagueSport.js` | 리그 계산(대진·순위·기록, 배드민턴과 같은 파일, 테스트: `leagueCore.test.js`)과 종목별 연결 |
-| `coachReport.js` | 코치 리포트: 강점·키울 점·역할·연습·잘 맞는 작전 |
+| `coachReport.js`, `coachData.js` | 코치 리포트 화면(배드민턴과 같은 파일)과 종목별 내용(강점·키울 점·역할·연습·작전) |
 | `teamBuilder.js` | 팀 자동 편성(포지션 우선·능력치 우선·밸런스형·완전 랜덤, 고정 선수 유지)과 출전 5명 고르기 (테스트: `teamBuilder.test.js`) |
 | `renderGate.js` | 감독이 숫자 칸에 입력하는 동안 실시간 갱신으로 화면이 다시 그려지지 않게 미룸 |
 | `attendanceDates.js` | 출석부 날짜 목록 계산 (테스트: `attendanceDates.test.js`) |

@@ -12,6 +12,7 @@ const ROLE_KR = { Goleiro: 'GK', Fixo: 'DF', Ala: 'MF', Pivo: 'FW', 미정: '?' 
 const avg = (l) => (l.length ? Math.round(l.reduce((s, p) => s + getOVR(p), 0) / l.length) : 0);
 const usedTeams = () => SIM_TEAM_KEYS.filter((k) => (window.allPlayersData || []).some((p) => p.simTeam === k));
 
+window.goTeamBuilder = () => { window.switchAppTab('home', 'tabWorkspace'); setTimeout(() => document.getElementById('teamBuilderPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120); };
 window.setCoach = (v) => { setCoachSide(v); window.renderSimMatchTab(); };
 window.setSimView = (v) => { setViewMode(v); window.renderSimMatchTab(); };
 window.applyScout = () => { const s = getCoachSide() === 'B' ? 'B' : 'A'; const { plan } = scoutOf(s); const key = simSlotTeam(s); Object.entries(plan).forEach(([k, v]) => setTactic(key, k, v)); window.renderSimMatchTab(); };
@@ -49,7 +50,7 @@ window.renderSimMatchTab = () => {
   const { plan, why } = scoutOf(cs); const same = Object.keys(plan).every((k) => tac[k] === plan[k]);
   const seg = (fn, opts, on) => `<div class="md-seg">${opts.map(([k, l]) => `<button type="button" onclick="${fn}('${k}')" class="${k === on ? 'is-on' : ''}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
   const hero = `<section class="mc-hero"><div class="mc-vs">${teamCard('A', used)}<div class="mc-mid"><b>VS</b></div>${teamCard('B', used)}</div>
-${ready ? `<div class="mc-win" aria-label="이길 확률"><i style="width:${w.a}%;background:${kA.hex}"></i><i style="width:${w.d}%;background:#64748b"></i><i style="width:${w.b}%;background:${kB.hex}"></i></div><div class="mc-winl"><span>${kA.short} 승 <b>${w.a}%</b></span><span>무 <b>${w.d}%</b></span><span>${kB.short} 승 <b>${w.b}%</b></span></div>` : '<p class="text-xs text-amber-300 text-center">두 팀에 선수가 있어야 시작할 수 있어요.</p>'}
+${ready ? `<div class="mc-win" aria-label="이길 확률"><i style="width:${w.a}%;background:${kA.hex}"></i><i style="width:${w.d}%;background:#64748b"></i><i style="width:${w.b}%;background:${kB.hex}"></i></div><div class="mc-winl"><span>${kA.short} 승 <b>${w.a}%</b></span><span>무 <b>${w.d}%</b></span><span>${kB.short} 승 <b>${w.b}%</b></span></div>` : `<p class="text-xs text-amber-300 text-center">두 팀에 선수가 있어야 시작할 수 있어요.</p>${window.playerState?.isGM ? '<button type="button" class="md-btn md-btn-mint" onclick="window.goTeamBuilder()"><i class="fa-solid fa-scale-balanced mr-1"></i>팀 짜러 가기</button>' : ''}`}
 <div class="mc-opt"><span>내가 감독할 팀</span>${seg('window.setCoach', [['A', kA.short], ['B', kB.short], ['both', '둘 다'], ['none', '구경만']], coach)}</div>
 <div class="mc-opt"><span>보는 방식</span>${seg('window.setSimView', VIEW_MODES.filter((x) => x.k !== 'skip').map((x) => [x.k, { full: '전체 8분', key: '주요 장면 3분', fast: '빠르게 1분' }[x.k]]), view)}</div>
 <button type="button" id="btnSimStart" class="mc-start" onclick="window.runSimMatch()" ${ready ? '' : 'disabled'}><i class="fa-solid fa-play"></i> 경기 시작</button></section>`;
