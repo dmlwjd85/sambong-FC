@@ -10,15 +10,16 @@ function load() {
   try { const o = JSON.parse(localStorage.getItem('sfc_sim_tactics_v1') || 'null'); if (o && typeof o === 'object') return o; } catch (e) { /* 무시 */ }
   return {};
 }
-window.simTactics = window.simTactics || load();
+const W = typeof window === "undefined" ? globalThis : window; // 테스트(node)에서도 불러올 수 있게
+W.simTactics = W.simTactics || load();
 
 export function getTactic(teamKey) {
-  return { ...DEFAULT_TACTIC, ...(window.simTactics[teamKey] || {}) };
+  return { ...DEFAULT_TACTIC, ...(W.simTactics[teamKey] || {}) };
 }
 export function setTactic(teamKey, key, value) {
   if (!TACTIC_OPTIONS[key] || !TACTIC_OPTIONS[key].opts[value]) return;
-  window.simTactics[teamKey] = { ...getTactic(teamKey), [key]: value };
-  try { localStorage.setItem('sfc_sim_tactics_v1', JSON.stringify(window.simTactics)); } catch (e) { /* 무시 */ }
+  W.simTactics[teamKey] = { ...getTactic(teamKey), [key]: value };
+  try { localStorage.setItem('sfc_sim_tactics_v1', JSON.stringify(W.simTactics)); } catch (e) { /* 무시 */ }
 }
 
 /** 공격 방향 고르기: 측면 위주가 기본 (풋살은 사이드 전개가 많아요) */

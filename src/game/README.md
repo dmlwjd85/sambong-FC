@@ -20,15 +20,21 @@
 | `shop.js` | 상점·강화·장착 (지금은 `config/features.js`에서 꺼져 있음) |
 | `gm.js` | 감독 도구: 능력치 수정, 시즌 시작·초기화, 출석 저장, 공지·쇼츠, 선수 추가·삭제 |
 | `records.js` | 기록실: 전체 능력치표, 리더보드, 비교, 업적 |
+| `sim/engine/matchEngine.js` | 풋살 매치 엔진(화면 없음): 열 명이 0.1초마다 스스로 판단. 패스·드리블·슛·선방·파울·킥인·코너·프리킥·PK·파워플레이·교체·체력·사기. 같은 씨앗이면 같은 경기 (테스트: `matchEngine.test.js`) |
+| `sim/playbook.js` | 공격 패턴(에이트·파랄렐라·피보 등)과 수비 노트, 조사(josa) 고르기 |
+| `sim/match.js` | 모의경기 진행(`runSimMatch`): 엔진을 조금 앞서 돌리며 화면에 맞춰 보여 줌. 보기 방식(전체/주요 장면/빠르게/결과), 작전·교체·외치기·하프타임 대화, 만화 한 컷 |
+| `sim/matchdayShell.js` | 전체 화면 중계 틀(점수판·흐름·자막·아래 탭·판). 배드민턴과 같은 파일 |
+| `sim/matchView.js`, `sim/liveScene.js` | 엔진의 순간들을 이어 그리는 경기장. 가로/세로 보기, 전술판도 같은 코트 그림을 씀 |
+| `sim/commentary.js` | 엔진 이벤트 → 중계 문장과 전술 노트 |
+| `sim/assistant.js` | 조수 코치 조언, 상대 살펴보기, 추천 작전, 이길 확률 |
+| `sim/charts.js`, `sim/matchReport.js` | 통계 막대·흐름·슛 지도 등 그림과 경기 후 분석 화면 |
+| `sim/matchCenter.js` | 모의경기 첫 화면: 대진, 감독할 팀, 보는 방식, 상대 살펴보기, 출전 명단 |
 | `sim/roster.js` | 팀 짜기 화면, 경기 대진(홈·원정), 출전 5명·교체 명단 |
-| `sim/broadcast.js` | 중계 자막·효과 |
-| `sim/pitch.js` | 경기장 그리기(전술판용), 대기 화면 |
+| `sim/tactics.js`, `sim/formation.js` | 팀 전술(압박·폭·공격 방향)과 시작 위치 저장(localStorage) |
 | `sim/tacticsBoard.js` | 감독용 전술판: 선수·공 끌기, 달리기/패스 화살표, 장면 저장·재생, 전체 화면, 경기 시작 위치로 저장 |
-| `sim/tactics.js` | 팀 전술(압박·폭·공격 방향) 저장과 경기 반영 |
-| `sim/liveScene.js` | 라이브 코트: 선수·공 연속 애니메이션(패스·드리블·슛·선방·가로채기·파울·코너킥), 가로/세로 보기, 단계별 자막 |
-| `sim/formation.js` | 포메이션 위치 저장(localStorage)·계산 |
-| `sim/tactical.js` | 전술판 선수 그리기, 드래그·기본 포메이션 |
-| `sim/match.js` | 경기 진행(`runSimMatch`): 체력·교체, 파울·경고·10m 프리킥, 코너킥, 역습, 어시스트, 경기 속도, 경기 후 기록 |
+| `league.js` | 모의 리그 화면. 감독이 진행하고 Firestore `config/simLeague`에 저장해 모두에게 보임 |
+| `leagueCore.js`, `leagueSport.js` | 리그 계산(대진·순위·기록, 배드민턴과 같은 파일, 테스트: `leagueCore.test.js`)과 종목별 연결 |
+| `coachReport.js`, `coachData.js` | 코치 리포트 화면(배드민턴과 같은 파일)과 종목별 내용(강점·키울 점·역할·연습·작전) |
 | `teamBuilder.js` | 팀 자동 편성(포지션 우선·능력치 우선·밸런스형·완전 랜덤, 고정 선수 유지)과 출전 5명 고르기 (테스트: `teamBuilder.test.js`) |
 | `renderGate.js` | 감독이 숫자 칸에 입력하는 동안 실시간 갱신으로 화면이 다시 그려지지 않게 미룸 |
 | `attendanceDates.js` | 출석부 날짜 목록 계산 (테스트: `attendanceDates.test.js`) |

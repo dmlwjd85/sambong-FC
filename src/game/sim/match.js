@@ -1,875 +1,400 @@
-/** 모의경기 진행과 경기 후 기록 */
-import { STAT_BASE } from '../constants.js';
-import { runSimBroadcastFx, pulseSimPitchCanvas, buildSimSituationMeta, simBroadcastTextToImage } from './broadcast.js';
-import { ensureSimFieldPositions, simHolderBallNorm } from './formation.js';
-import { resetSimPitchCanvas } from './pitch.js';
-import { liveScene } from './liveScene.js';
-import { getTactic, channelWeights } from './tactics.js';
-import { PLAYS, DEFENSE_NOTES, resolveRoles, choosePlay, fillSay, josa } from './playbook.js';
-import { simSlotTeam } from './roster.js';
-import { countSimTeam, getSimLineup, padSimRosterWithBots, simPosShort, simPickTwoDistinct, simSlotName, fitOVR, asRole } from './roster.js';
-import { getStat, getOVR } from '../stats.js';
-import { escapeAttr, sleep } from '../utils.js';
+/**
+ * 모의경기 진행: 매치 엔진(engine/matchEngine.js)을 돌리며 매치데이 화면에 보여 줘요.
+ *
+ * - 엔진은 화면보다 조금 앞서 계산해요(주요 장면을 미리 찾기 위해). 점수·기록은 화면 시각에 맞춘 사본만 보여 줘요.
+ * - 보기 방식: 전체 / 주요 장면(중요한 장면만 제 속도) / 빠르게 / 결과만
+ * - 감독: 작전·교체·외치기·하프타임 대화가 엔진에 바로 들어가요.
+ */
+import confetti from 'canvas-confetti';
+import { FutsalMatch, DT, HALF_S } from './engine/matchEngine.js';
+import { MatchView } from './matchView.js';
+import { openMatchday, isWide } from './matchdayShell.js';
+import { makeCommentator, SHOUTS } from './commentary.js';
+import { assistantAdvice } from './assistant.js';
+import { reportHtml } from './matchReport.js';
+import { momentumSvg, statBars, laneBars, futsalShotMap, rateBadge, stamBar } from './charts.js';
+import { PLAYS, josa } from './playbook.js';
+import { getTactic, setTactic, TACTIC_OPTIONS } from './tactics.js';
+import { ensureSimFieldPositions } from './formation.js';
+import { countSimTeam, getSimLineup, padSimRosterWithBots, simSlotTeam, fitOVR } from './roster.js';
+import { getSimOrientation, setSimOrientation } from './liveScene.js';
+import { simTeamInfo } from '../constants.js';
+import { getStat, getBonusStats } from '../stats.js';
+import { escapeHtml, sleep } from '../utils.js';
 import { mangaGenderOf, peekFcGoalSpecial, pickFcMangaScene, preloadMangaCutIns, showMangaCutIn } from './mangaCutIn.js';
 
-/** 모의경기 종료 후 평점·xG·골·어시·킬패스·세이브 요약 (FM 스타일) */
-function renderSimPostMatchStats(plA, plB, teamAName, teamBName, simStats, live, ratings, minutes, extra) {
-const el = document.getElementById('simPostMatchStats');
-if (!el) return;
-const goals = simStats.goals || {};
-const assists = simStats.assists || {};
-const keypass = simStats.keypass || {};
-const saves = simStats.saves || {};
-const all = [...plA, ...plB];
-const rows = all.map((p) => {
-const g = goals[p.id] || 0;
-const a = assists[p.id] || 0;
-const k = keypass[p.id] || 0;
-const s = saves[p.id] || 0;
-const rating = Number((ratings && ratings[p.id]) || 6.5);
-const inA = plA.some((x) => x.id === p.id);
-const min = minutes ? Math.round((minutes[p.id] || 0) / 60) : null;
-return { p, g, a, k, s, rating, min, teamTag: inA ? teamAName : teamBName, teamCls: inA ? 'text-red-400' : 'text-blue-400' };
-});
-rows.sort((x, y) => y.rating - x.rating || y.g - x.g || String(x.p.name).localeCompare(String(y.p.name), 'ko'));
-const motm = rows.find((r) => !String(r.p.id).startsWith('__sim_bot')) || rows[0];
-const tot = (live?.possA || 0) + (live?.possB || 0) || 1;
-const pa = Math.round((100 * (live?.possA || 0)) / tot);
-const hudLine = live
-? `<div class="grid grid-cols-3 gap-2 text-center mb-3 text-[10px]">
-<div class="rounded-lg bg-black/40 py-1.5"><div class="text-slate-500">점유</div><div class="font-black text-emerald-300">${pa}-${100 - pa}</div></div>
-<div class="rounded-lg bg-black/40 py-1.5"><div class="text-slate-500">슈팅(유효)</div><div class="font-black text-amber-200">${live.shotA || 0}-${live.shotB || 0} (${live.onA || 0}-${live.onB || 0})</div></div>
-<div class="rounded-lg bg-black/40 py-1.5"><div class="text-slate-500">xG</div><div class="font-black text-cyan-200">${(live.xgA || 0).toFixed(2)}-${(live.xgB || 0).toFixed(2)}</div></div>
-</div>`
-: '';
-const motmHtml = motm ? `<p class="text-[11px] text-fut-gold mb-2">MOTM <b>${escapeAttr(motm.p.name)}</b> · 평점 ${motm.rating.toFixed(1)}</p>` : '';
-const head = `<div class="flex flex-wrap items-center gap-2 mb-2 border-b border-amber-700/30 pb-2"><i class="fa-solid fa-chart-simple text-amber-400"></i><span class="text-sm font-bold text-amber-200">풀타임 분석</span><span class="text-[10px] text-slate-500">(모의 시뮬 · 서버 미반영)</span></div>`;
-const table = `<div class="overflow-x-auto"><table class="w-full text-[11px] sm:text-xs text-left border-collapse"><thead><tr class="text-slate-400 border-b border-slate-700"><th class="py-1.5 pr-2">팀</th><th class="py-1.5 pr-2">선수</th><th class="py-1.5 text-center">평점</th><th class="py-1.5 text-center" title="뛴 시간(분)">분</th><th class="py-1.5 text-center" title="골">⚽</th><th class="py-1.5 text-center" title="어시스트">🅰️</th><th class="py-1.5 text-center" title="킬패스">KP</th><th class="py-1.5 text-center" title="세이브">🧤</th></tr></thead><tbody>${rows.map((r) => `<tr class="border-b border-slate-800/80 hover:bg-slate-800/40"><td class="py-1.5 pr-2 font-bold ${r.teamCls} truncate max-w-[5.5rem]">${escapeAttr(r.teamTag)}</td><td class="py-1.5 pr-2 text-white font-bold truncate max-w-[8rem]">${escapeAttr(r.p.name)}</td><td class="py-1.5 text-center font-black ${r.rating >= 8 ? 'text-fut-gold' : (r.rating >= 7 ? 'text-emerald-300' : 'text-slate-300')}">${r.rating.toFixed(1)}</td><td class="py-1.5 text-center text-slate-400">${r.min == null ? '' : r.min}</td><td class="py-1.5 text-center text-fut-gold font-oswald">${r.g || ''}</td><td class="py-1.5 text-center text-emerald-300">${r.a || ''}</td><td class="py-1.5 text-center text-cyan-300">${r.k || ''}</td><td class="py-1.5 text-center text-orange-300">${r.s || ''}</td></tr>`).join('')}</tbody></table></div>`;
-const extraLine = extra ? `<p class="text-[11px] text-slate-400 mb-2">파울 ${extra.foulsA}-${extra.foulsB} · 경고 ${extra.cardsA}-${extra.cardsB} · 코너킥 ${extra.cornersA}-${extra.cornersB} · 교체 ${extra.subsA}-${extra.subsB}</p>` : '';
-const playRows = extra && extra.plays ? Object.entries(extra.plays) : [];
-const playHtml = playRows.length ? `<div class="mb-2 rounded-lg bg-black/30 p-2"><div class="text-[11px] font-bold text-sky-300 mb-1">📘 오늘 쓴 전술 (시도 · 슈팅까지 · 골)</div><div class="grid gap-1">${playRows.map(([k, v]) => {
-const nm = (PLAYS[k] && PLAYS[k].name) || k;
-const cell = (x) => (x.t ? `${x.t}회 · ${x.s} · ${x.g}${x.g ? '⚽' : ''}` : '—');
-return `<div class="flex flex-wrap items-center justify-between gap-x-2 text-[11px]"><span class="text-white font-bold truncate">${escapeAttr(nm)}</span><span class="text-slate-300 shrink-0"><span class="text-cyan-300">${escapeAttr(teamAName)}</span> ${cell(v.A)} | <span class="text-rose-300">${escapeAttr(teamBName)}</span> ${cell(v.B)}</span></div>`;
-}).join('')}</div><p class="text-[10px] text-slate-500 mt-1">슈팅까지 간 비율이 높은 전술이 우리 팀에 잘 맞는 전술이에요. 다음 경기 작전 회의 때 써 보세요!</p></div>` : '';
-el.innerHTML = head + motmHtml + hudLine + extraLine + playHtml + table;
-el.classList.remove('hidden');
+export const VIEW_MODES = [{ k: 'full', label: '전체' }, { k: 'key', label: '주요 장면' }, { k: 'fast', label: '빠르게' }, { k: 'skip', label: '결과' }];
+const LOOK = { full: 0.4, key: 6.4, fast: 0.6, skip: 0.6 };
+const POS_KO = { gk: '골레이로', fixo: '픽소', alaL: '아라(왼)', alaR: '아라(오)', pivo: '피보' };
+const SLOT_POS = { gk: 'Goleiro', fixo: 'Fixo', alaL: 'Ala', alaR: 'Ala', pivo: 'Pivo' };
+
+export const simStat = (p, k) => Math.min(99, getStat(p, k) + (getBonusStats(p).flat[k] || 0));
+const kitOf = (key) => { const t = simTeamInfo(key); return { key, name: t.name, short: t.short, hex: t.hex }; };
+const load = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 무시 */ } };
+
+export const getViewMode = () => { const v = load('sfc_sim_view', 'key'); return VIEW_MODES.some((m) => m.k === v) ? v : 'key'; };
+export const setViewMode = (v) => save('sfc_sim_view', v);
+/** 감독할 팀: 'A' | 'B' | 'both' | 'none' */
+export const getCoachSide = () => { const v = load('sfc_sim_coach', 'A'); return ['A', 'B', 'both', 'none'].includes(v) ? v : 'A'; };
+export const setCoachSide = (v) => save('sfc_sim_coach', v);
+
+/** 두 칸(홈·원정)의 지금 명단으로 엔진 준비 */
+export function buildMatch({ human = {}, seed } = {}) {
+  const LA = getSimLineup('A'); const LB = getSimLineup('B');
+  const a = padSimRosterWithBots(LA.starters, 'A').roster; const b = padSimRosterWithBots(LB.starters, 'B').roster;
+  ensureSimFieldPositions(a, b);
+  const side = (s, players, bench) => ({ players, bench: bench.map((p) => ({ ...p, natPos: p.natPos || p.pos || '미정' })), home: window.simFieldPositions[s], tactic: getTactic(simSlotTeam(s)), mentality: window.simMentality?.[simSlotTeam(s)] || 'balanced', human: !!human[s], autoSub: true });
+  return new FutsalMatch({ A: side('A', a, LA.bench), B: side('B', b, LB.bench), stat: simStat, fit: (p, pos) => fitOVR(p, pos), seed: seed ?? Math.floor(Math.random() * 1e9) });
 }
 
-window.simClearLog = () => {
-const log = document.getElementById('simMatchLog');
-if (log) log.innerHTML = '';
-document.getElementById('simScoreBar')?.classList.add('hidden');
-document.getElementById('simClockWrap')?.classList.add('hidden');
-document.getElementById('simLiveHud')?.classList.add('hidden');
-const post = document.getElementById('simPostMatchStats');
-if (post) {
-post.classList.add('hidden');
-post.innerHTML = '';
+/** 화면 없이 결과만 (리그의 다른 경기) */
+export function quickMatch(homeKey, awayKey) {
+  const keep = { ...window.simMatchup };
+  window.simMatchup = { home: homeKey, away: awayKey };
+  try { return buildMatch({}).runToEnd(); } finally { window.simMatchup = keep; }
 }
-resetSimPitchCanvas();
+
+let running = null;
+
+/** opts.league: { label, onEnd(snap), home, away } */
+window.runSimMatch = async (opts = {}) => {
+  if (running) return;
+  if (window.playerState.isGuest) { window.customAlert('둘러보기는 경기를 돌릴 수 없어요. 내 이름으로 들어와 주세요.'); return; }
+  if (countSimTeam('A') < 1 || countSimTeam('B') < 1) {
+    window.customAlert(window.playerState.isGM ? '두 팀에 각각 한 명 이상 넣어 주세요. 분류표에서 옮기거나 팀 짜기를 쓰면 돼요.' : '아직 팀이 정해지지 않았어요. 감독님이 나눠 주면 경기를 볼 수 있어요.');
+    return;
+  }
+  running = new Director(opts);
+  running.start();
 };
+export const matchRunning = () => !!running;
 
-/** 풋살 5vs5 · 시뮬 전·후반 각 20분을 실제 시청 전·후반 각 2분에 비례 압축 중계 */
-window.runSimMatch = async () => {
-if (window.playerState.isGuest) {
-return window.customAlert('둘러보기는 경기를 돌릴 수 없어요. 내 이름으로 들어와 주세요.');
-}
-if (countSimTeam('A') < 1 || countSimTeam('B') < 1) {
-return window.customAlert(window.playerState.isGM ? '레드팀과 블루팀에 각각 한 명 이상 넣어 주세요.' : '아직 팀이 정해지지 않았어요. 감독님이 나눠 주면 경기를 볼 수 있어요.');
-}
-const lineupA = getSimLineup('A');
-const lineupB = getSimLineup('B');
-const padA = padSimRosterWithBots(lineupA.starters, 'A');
-const padB = padSimRosterWithBots(lineupB.starters, 'B');
-/** 교체 명단 (원래 포지션 그대로) */
-const benchA = [...lineupA.bench];
-const benchB = [...lineupB.bench];
-const plA = padA.roster;
-const plB = padB.roster;
-const usedBots = padA.bots > 0 || padB.bots > 0;
-if (plA.length !== 5 || plB.length !== 5) return window.customAlert('출전 선수를 구성할 수 없습니다.');
-ensureSimFieldPositions(plA, plB);
-document.getElementById('simTacticalDetails')?.classList.add('hidden');
-document.getElementById('simBoardDetails')?.removeAttribute('open');
+class Director {
+  constructor(opts) {
+    this.opts = opts; this.coach = getCoachSide(); this.mode = getViewMode();
+    this.human = { A: this.coach === 'A' || this.coach === 'both', B: this.coach === 'B' || this.coach === 'both' };
+    this.order = this.coach === 'B' ? 'B' : 'A';
+    this.kits = { A: kitOf(simSlotTeam('A')), B: kitOf(simSlotTeam('B')) };
+    this.names = new Map();
+    this.boot();
+  }
 
-const teamAName = simSlotName('A');
-const teamBName = simSlotName('B');
+  boot() {
+    this.engine = buildMatch({ human: this.human });
+    ['A', 'B'].forEach((s) => { const T = this.engine.teams[s]; [...T.list.map((a) => a.p), ...T.bench].forEach((p) => this.names.set(p.id, p)); });
+    this.nm = (id) => this.names.get(id)?.name || '선수';
+    this.say = makeCommentator({ nameOf: this.nm, teamOf: (s) => this.kits[s].short });
+    this.frames = [this.engine.frame()]; this.snaps = [this.engine.snapshot()]; this.snapT = 0;
+    this.evI = 0; this.fi = 0; this.t = 0; this.rate = 1; this.hold = 0; this.phase = 'play'; this.lastLeader = null; this.goalsBy = new Map(); this.tick = 0; this.mangaN = 0;
+    this.selOut = null; this.talk = null;
+  }
 
-const btn = document.getElementById('btnSimStart');
-if (btn) { btn.disabled = true; btn.classList.add('opacity-50', 'cursor-not-allowed'); }
-const logEl = document.getElementById('simMatchLog');
-const scoreBar = document.getElementById('simScoreBar');
-const scoreNums = document.getElementById('simScoreNums');
-const nameAEl = document.getElementById('simScoreAName');
-const nameBEl = document.getElementById('simScoreBName');
-const clockWrap = document.getElementById('simClockWrap');
-const postStatsEl = document.getElementById('simPostMatchStats');
-if (postStatsEl) {
-postStatsEl.classList.add('hidden');
-postStatsEl.innerHTML = '';
-}
-if (logEl) logEl.innerHTML = '';
-resetSimPitchCanvas();
-preloadMangaCutIns();
-if (scoreBar) scoreBar.classList.remove('hidden');
-// 휴대폰에서도 바로 경기 화면이 보이게
-requestAnimationFrame(() => {
-// 휴대폰 세로: 경기장 패널(점수·자막 포함)이 화면에 꽉 차게. 그 밖에는 점수판부터
-const portraitPhone = window.innerWidth < 768 && document.getElementById('simPitchPanel')?.classList.contains('sim-portrait');
-const target = portraitPhone ? document.getElementById('simPitchPanel') : (document.getElementById('simClockWrap') || scoreBar);
-target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
-if (clockWrap) clockWrap.classList.remove('hidden');
-if (nameAEl) nameAEl.textContent = teamAName;
-if (nameBEl) nameBEl.textContent = teamBName;
-let sa = 0;
-let sb = 0;
-const updScore = () => { if (scoreNums) scoreNums.textContent = `${sa} - ${sb}`; const ps = document.getElementById('simPitchScore'); if (ps) ps.textContent = `${sa} - ${sb}`; };
-updScore();
+  get canOrder() { return this.coach !== 'none'; }
 
-const strA = plA.reduce((s, p) => s + getOVR(p), 0);
-const strB = plB.reduce((s, p) => s + getOVR(p), 0);
-const ratio = strA + strB > 0 ? strA / (strA + strB) : 0.5;
-const mentA = document.getElementById('simMentalityA')?.value || 'balanced';
-const mentB = document.getElementById('simMentalityB')?.value || 'balanced';
-const tacA = getTactic(simSlotTeam('A'));
-const tacB = getTactic(simSlotTeam('B'));
-liveScene.tactics = { A: tacA, B: tacB };
-liveScene.setKits(simSlotTeam('A'), simSlotTeam('B'));
-const mentDelta = (code) => (code === 'attack' ? 0.07 : code === 'defend' ? -0.06 : 0);
-const live = { possA: 0, possB: 0, shotA: 0, shotB: 0, onA: 0, onB: 0, xgA: 0, xgB: 0 };
-const ratings = {};
-const bumpRating = (id, d) => { if (!id) return; ratings[id] = Math.max(5.2, Math.min(9.8, (ratings[id] || 6.5) + d)); };
-/** 체력(0~100): 많이 뛰면 떨어지고, 벤치에서 쉬면 회복. 지치면 능력치가 최대 18%까지 내려가요 */
-const stamina = {};
-[...plA, ...plB, ...benchA, ...benchB].forEach((p) => { stamina[p.id] = 100; });
-const minutesPlayed = {};
-const played = { A: new Map(), B: new Map() };
-const notePlayed = () => { plA.forEach((p) => played.A.set(p.id, p)); plB.forEach((p) => played.B.set(p.id, p)); };
-notePlayed();
-const effStat = (p, key) => getStat(p, key) * (0.82 + 0.18 * ((stamina[p.id] ?? 100) / 100));
-const teamMean = (arr, key) => arr.length ? arr.reduce((s, p) => s + effStat(p, key), 0) / arr.length : STAT_BASE;
-const extra = { foulsA: 0, foulsB: 0, cardsA: 0, cardsB: 0, cornersA: 0, cornersB: 0, subsA: 0, subsB: 0, plays: {} };
-/** 이번 경기에서 처음 나온 전술은 설명을 길게, 다음부터는 짧게 */
-const seenPlays = new Set();
-/** 하프별 팀 누적 파울 (풋살: 6번째부터 10m 프리킥) */
-let halfFouls = { A: 0, B: 0 };
-const yellow = {};
-/** 마지막으로 공을 건넨 선수 (어시스트 판정) */
-let lastPasser = null;
-/** 다음 상황 강제: 코너킥·역습·프리킥 */
-let setPiece = null;
-const clash = (atkV, defV) => {
-const a = Number(atkV) / 99;
-const d = Number(defV) / 99;
-return Math.max(0.16, Math.min(0.84, 0.47 + (a - d) * 0.44 + (Math.random() * 0.1 - 0.05)));
-};
-const paintHud = () => {
-const hud = document.getElementById('simLiveHud');
-if (hud) hud.classList.remove('hidden');
-const tot = live.possA + live.possB || 1;
-const pa = Math.round((100 * live.possA) / tot);
-const possEl = document.getElementById('simHudPoss');
-if (possEl) possEl.textContent = `${pa}-${100 - pa}`;
-const shEl = document.getElementById('simHudShots');
-if (shEl) shEl.textContent = `${live.shotA}-${live.shotB} (${live.onA}-${live.onB})`;
-const xgEl = document.getElementById('simHudXg');
-if (xgEl) xgEl.textContent = `${live.xgA.toFixed(2)}-${live.xgB.toFixed(2)}`;
-};
-paintHud();
+  get snap() { return this.snaps[0]; }
 
-const simStats = { goals: {}, assists: {}, keypass: {}, saves: {} };
-const bumpStat = (cat, id) => {
-if (!id) return;
-simStats[cat][id] = (simStats[cat][id] || 0) + 1;
-};
+  start() {
+    preloadMangaCutIns();
+    const tabs = [
+      { k: 'feed', label: '중계', icon: 'fa-comment-dots' }, { k: 'stats', label: '통계', icon: 'fa-chart-simple' }, { k: 'rate', label: '평점', icon: 'fa-star' },
+      ...(this.canOrder ? [{ k: 'orders', label: '작전', icon: 'fa-chess-board', pause: true }, { k: 'subs', label: '교체', icon: 'fa-right-left', pause: true }] : []),
+    ];
+    this.md = openMatchday({
+      kits: this.kits, canvasId: 'simPitchCanvas', speeds: VIEW_MODES, speed: this.mode, tabs,
+      renderTab: (k) => this.renderTab(k), shouts: this.canOrder ? Object.entries(SHOUTS).map(([k, v]) => ({ k, ...v })) : null,
+      onShout: (k) => this.shout(k), onSpeed: (k) => this.setMode(k), onAction: (a, d, el) => this.action(a, d, el), onExit: () => this.askExit(),
+      onOrient: () => { setSimOrientation(getSimOrientation() === 'portrait' ? 'landscape' : 'portrait'); this.fit(); },
+      onResize: () => this.fit(),
+      onPanel: () => { if (isWide() && this.view) this.fit(); },
+    });
+    this.view = new MatchView(); this.view.host = this.md.pitch; this.view.setKits(this.kits.A.key, this.kits.B.key);
+    this.fit();
+    if (isWide() && this.canOrder) this.md.openTab('orders');
+    this.md.setScore(0, 0); this.paintClock(this.frames[0]);
+    this.md.feed({ icon: '🏟', cls: 'info', text: `${this.kits.A.name} 대 ${this.kits.B.name}${this.opts.league?.label ? ` · ${this.opts.league.label}` : ''}` });
+    ['A', 'B'].forEach((s) => { const T = this.engine.teams[s].tac; this.md.feed({ icon: '🧠', side: s, cls: 'order', text: `${this.kits[s].short} 작전 — ${TACTIC_OPTIONS.press.opts[T.press]} · ${TACTIC_OPTIONS.width.opts[T.width]} · ${TACTIC_OPTIONS.focus.opts[T.focus]} 공격` }); });
+    this.wake();
+    this.view.showFx('KICK OFF', '#fde047', `${this.kits.A.short} 대 ${this.kits.B.short}`, 1700);
+    this.last = performance.now();
+    const loop = (now) => { if (this.dead) return; this.raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; try { this.update(dt, now); } catch (e) { console.error('모의경기 화면 오류', e); } };
+    this.raf = requestAnimationFrame(loop);
+    window.__simMatch = this; // 점검용
+  }
 
-/** 시뮬레이터 한 하프 길이(초): 20분 */
-const SIM_HALF_SEC = 20 * 60;
-/** 상황 사이 간격: 경기 속도에 따라 */
-/** 상황 사이 쉬는 시간 (움직임 자체는 liveScene이 속도에 맞춰 재생) */
-const SPEED_MS = { real: 900, normal: 450, fast: 120, test: 0 };
-/** 움직임 속도 배율 (1 = 실감, 작을수록 빠르게, 0 = 바로 결과) */
-const MOTION_SCALE = { real: 1, normal: 0.6, fast: 0.28, test: 0 };
-liveScene.timeScale = MOTION_SCALE[document.getElementById('simSpeed')?.value] ?? MOTION_SCALE.normal;
-const SITUATION_INTERVAL_MS = SPEED_MS[document.getElementById('simSpeed')?.value] ?? SPEED_MS.normal;
-/** 한 하프 상황 수는 속도와 상관없이 24번 (시뮬 50초마다 1번) */
-const SITUATIONS_PER_HALF = 24;
+  async wake() { try { this.lock = await navigator.wakeLock?.request('screen'); } catch (e) { /* 지원 안 함 */ } }
 
-const setMatchClock = (halfIdx, simSec) => {
-const el = document.getElementById('simMatchClock');
-const halfLabel = halfIdx === 0 ? '전반' : '후반';
-const m = Math.floor(simSec / 60);
-const s = simSec % 60;
-if (el) el.textContent = `${halfLabel} ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-};
+  fit() { this.view.resize(); if (this.view.rect) this.draw(performance.now()); }
 
-/** 중계 텍스트(하단) + 상단 경기장 캔버스 갱신 */
-window.__simLastLog = [];
-const append = async (line, pitchOpts) => {
-window.__simLastLog.push(line);
-if (!logEl) return;
-const fx = pitchOpts?.broadcastFx || null;
-const plAll = pitchOpts ? [...(pitchOpts.plA || []), ...(pitchOpts.plB || [])] : [];
-const meta = pitchOpts ? buildSimSituationMeta(pitchOpts, plAll) : null;
-if (pitchOpts) {
-applySimChainAndFlow(pitchOpts);
-liveScene.setRosters(plA, plB);
-// 움직임 먼저 보여 주고(단계마다 자막), 결과가 나온 뒤 중계 줄을 남김
-if (pitchOpts.motion) await liveScene.playEvent({ ...pitchOpts.motion, attackA: pitchOpts.attackA, channel: pitchOpts.channel });
-if (pitchOpts.isGoalShot) simBallFlowTrail = [];
-if (fx) {
-pulseSimPitchCanvas(fx);
-if (fx === 'goal' || fx === 'superSave') runSimBroadcastFx(fx, pitchOpts);
-}
-}
-const tImg = await simBroadcastTextToImage(line, fx, meta);
-logEl.appendChild(tImg);
-logEl.scrollTo({ top: logEl.scrollHeight, behavior: 'smooth' });
-await sleep(fx ? 120 : 42);
-};
+  setMode(k) {
+    if (k === 'skip') { this.finishNow(); return; }
+    this.mode = k; setViewMode(k); this.view.trail = [];
+    if (this.md.paused) this.md.pause(false);
+  }
 
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-const gkOf = (arr) => arr.find((p) => p.pos === 'Goleiro') || arr[0];
+  /* ───── 매 순간 ───── */
+  produce() {
+    const E = this.engine; const want = this.t + LOOK[this.mode] + 0.3; let g = 0;
+    while (E.t < want && !E.over && !E.atHalf && g++ < 400) {
+      const n = E.events.length; E.step(DT); this.frames.push(E.frame());
+      if (E.events.length !== n || E.t - this.snapT > 0.8) { this.snaps.push(E.snapshot()); this.snapT = E.t; }
+    }
+  }
 
-/** 골 뒤 상황 해설: 동점·역전·멀티골 */
-const goalCount = {};
-const goalContext = async (attackA, scorer, prefix) => {
-goalCount[scorer.id] = (goalCount[scorer.id] || 0) + 1;
-const mine = attackA ? sa : sb;
-const theirs = attackA ? sb : sa;
-const name = attackA ? teamAName : teamBName;
-const n = goalCount[scorer.id];
-if (n === 3) await append(`${prefix} 🎩 해트트릭! ${scorer.name}, 오늘 경기의 주인공입니다!`);
-else if (n === 2) await append(`${prefix} ${scorer.name} 멀티골! 오늘 감이 좋습니다.`);
-if (mine === theirs) await append(`${prefix} 동점! ${name}가 다시 균형을 맞춥니다. ${sa}-${sb}`);
-else if (mine === theirs + 1 && mine > 1 && lastLeader !== null && lastLeader !== attackA) await append(`${prefix} 역전! ${name}가 경기를 뒤집습니다!`);
-if (mine > theirs) lastLeader = attackA; else if (mine < theirs) lastLeader = !attackA; else lastLeader = null;
-// 풋살 규칙: 골이 나면 실점한 팀이 센터 마크에서 킥오프로 다시 시작
-const concName = attackA ? teamBName : teamAName;
-const conc = attackA ? plB : plA;
-const ko = conc.find((p) => p.pos === 'Pivo') || conc.find((p) => p.pos !== 'Goleiro') || conc[0];
-await liveScene.playEvent({ kind: 'kickoff', holderId: ko && ko.id, say: josa(`센터 킥오프 — 실점한 ${concName}이(가) 가운데서 다시 시작합니다`) });
-await append(josa(`${prefix} ⏺ 센터 킥오프 — 골을 먹은 ${concName}이(가) 하프라인 가운데에서 다시 시작합니다. (풋살 규칙: 실점한 팀이 킥오프, 상대는 3m 떨어져요)`));
-simChainSuccess = 0;
-simBallFlowTrail = [];
-possessionNextAttackA = !attackA;
-};
-let lastLeader = null;
-const playManga = (id) => showMangaCutIn(id, { timeScale: liveScene.timeScale });
-const playGoalManga = async (attackA, scorer) => {
-const special = peekFcGoalSpecial({
-scorerGoalsBefore: goalCount[scorer.id] || 0,
-mine: attackA ? sa : sb,
-theirs: attackA ? sb : sa,
-lastLeader,
-attackA,
-});
-const id = pickFcMangaScene({ kind: 'goal', attackA, special, gender: mangaGenderOf(scorer), team: attackA ? 'red' : 'blue' });
-if (id) await playManga(id);
-};
+  hotRate() {
+    if (this.mode === 'full') return 1;
+    const ev = this.engine.events; const keyed = this.mode === 'fast' ? 2 : 1;
+    for (let i = Math.max(0, this.evI - 14); i < ev.length; i++) {
+      const e = ev[i]; const big = this.weight(e); if (big < keyed) continue;
+      const lead = this.mode === 'fast' ? 0.2 : e.type === 'goal' || e.type === 'pk' ? 5.8 : 3.8; const tail = e.type === 'goal' ? 2.4 : e.type === 'pk' ? 2 : 1.2;
+      if (this.t > e.t - lead && this.t < e.t + tail) return this.mode === 'fast' ? 2.4 : 1;
+    }
+    return this.mode === 'fast' ? 13 : 7.5;
+  }
 
+  /** 장면 무게: 2 골·페널티, 1 좋은 기회 */
+  weight(e) {
+    if (e.type === 'goal' || e.type === 'pk' || e.type === 'tenm') return 2;
+    if (e.type === 'post') return 1;
+    if ((e.type === 'save' || e.type === 'miss' || e.type === 'shot') && e.xg > 0.15) return 1;
+    return 0;
+  }
 
-/** 세트피스 슈팅 (프리킥·10m 킥) */
-const setPieceShot = async ({ attackA, shooter, gk, baseXg, prefix, ch, pitch, label }) => {
-const sho = effStat(shooter, 'sho') + effStat(shooter, 'cmp') * 0.3;
-const ref = effStat(gk, 'ref') + effStat(gk, 'pst') * 0.2;
-const xg = Math.max(0.05, Math.min(0.6, baseXg * (0.6 + clash(sho, ref))));
-if (attackA) { live.shotA++; live.xgA += xg; } else { live.shotB++; live.xgB += xg; }
-const r = Math.random();
-if (r < xg) {
-if (attackA) { sa++; live.onA++; } else { sb++; live.onB++; }
-updScore(); paintHud();
-bumpStat('goals', shooter.id); bumpRating(shooter.id, 1.0); bumpRating(gk.id, -0.25);
-await append(`${prefix} ⚽ ${label} 골! ${shooter.name}의 슈팅이 그대로 꽂힙니다! ${sa}-${sb}`, pitch('danger', 'success', ch, shooter, { isGoalShot: true, broadcastFx: 'goal', motion: { kind: 'setpiece', actor: shooter, gk, result: 'goal', label, dist: label.includes('10m') ? 10 : label.includes('페널티') ? 6 : 12 } }));
-await playGoalManga(attackA, shooter);
-await goalContext(attackA, shooter, prefix);
-} else if (r < xg + 0.35) {
-if (attackA) live.onA++; else live.onB++;
-paintHud();
-bumpStat('saves', gk.id); bumpRating(gk.id, 0.6);
-await append(`${prefix} 🧤 ${label} — ${shooter.name}의 슈팅을 ${gk.name}가 막아냅니다!`, pitch('danger', 'neutral', ch, gk, { broadcastFx: 'superSave', motion: { kind: 'setpiece', actor: shooter, gk, result: 'save', label, dist: label.includes('10m') ? 10 : label.includes('페널티') ? 6 : 12 } }));
-await playManga(pickFcMangaScene({ kind: 'superSave', gender: mangaGenderOf(gk), team: attackA ? 'blue' : 'red' }));
-} else {
-paintHud();
-await append(`${prefix} ${label} — ${shooter.name}의 슈팅이 벽에 맞고 나갑니다.`, pitch('danger', 'fail', ch, shooter, { motion: { kind: 'setpiece', actor: shooter, gk, result: 'miss', label, dist: label.includes('10m') ? 10 : label.includes('페널티') ? 6 : 12 } }));
-}
-};
+  update(dt, now) {
+    if (this.phase === 'play' && !this.md.paused && now >= this.hold && !this.busy) {
+      this.produce();
+      const target = this.hotRate();
+      this.rate += (target - this.rate) * (target < this.rate ? 0.22 : 0.07);
+      const end = this.frames[this.frames.length - 1].t;
+      this.t = Math.min(end, this.t + dt * this.rate);
+      this.flushEvents(now);
+      while (this.snaps.length > 1 && this.snaps[1].t <= this.t + 1e-6) this.snaps.shift();
+      if (this.t >= end - 1e-6 && !this.busy) {
+        if (this.engine.over) { this.finish(); } else if (this.engine.atHalf) { this.halfTime(); }
+      }
+      if (now - this.tick > 450) { this.tick = now; this.paintLive(); }
+    }
+    this.draw(now);
+  }
 
-/** 파울: 팀 누적 파울, 경고, 프리킥 / 6번째부터 10m 프리킥 */
-const handleFoul = async (attackA, victim, fouler, prefix, ch, pitch, atk, def, gk, atkName, defName, inBox = false) => {
-const side = attackA ? 'B' : 'A';
-halfFouls[side]++;
-if (side === 'A') extra.foulsA++; else extra.foulsB++;
-bumpRating(fouler.id, -0.12);
-let line = `${prefix} 휘슬! ${defName} ${fouler.name}가 ${victim.name}를 막다가 파울. (${defName} 이번 하프 누적 파울 ${halfFouls[side]})`;
-if (Math.random() < 0.14) {
-yellow[fouler.id] = (yellow[fouler.id] || 0) + 1;
-if (side === 'A') extra.cardsA++; else extra.cardsB++;
-bumpRating(fouler.id, -0.2);
-line += ` 🟨 ${fouler.name} 경고${yellow[fouler.id] >= 2 ? ' — 오늘 두 번째예요, 조심해야 합니다!' : '.'}`;
-}
-await append(line, pitch('progress', 'fail', ch, victim, { motion: { kind: 'foul', actor: victim, defender: fouler, card: line.includes('🟨') } }));
-const shooter = [...atk].filter((p) => p.pos !== 'Goleiro').sort((a, b) => effStat(b, 'sho') - effStat(a, 'sho'))[0] || victim;
-if (halfFouls[side] >= 6) {
-await append(`${prefix} 누적 파울 6개 — ${atkName}에게 10m 프리킥! 키커는 ${shooter.name}.`);
-await setPieceShot({ attackA, shooter, gk, baseXg: 0.42, prefix, ch: 'center', pitch, label: '10m 프리킥' });
-return;
-}
-// 골키퍼 구역(페널티 에어리어) 안 파울 → 페널티킥
-if (inBox && Math.random() < 0.55) {
-await append(`${prefix} 페널티 에어리어 안 파울! 주심이 페널티 마크(6m)를 가리킵니다. 키커 ${shooter.name}.`);
-await setPieceShot({ attackA, shooter, gk, baseXg: 0.62, prefix, ch: 'center', pitch, label: '페널티킥' });
-return;
-}
-// 그 밖에는 프리킥: 골문 가까우면 직접 슈팅, 멀면 짧게 이어서 다시 공격
-if (inBox || Math.random() < 0.25) {
-await setPieceShot({ attackA, shooter, gk, baseXg: 0.13, prefix, ch, pitch, label: '직접 프리킥' });
-return;
-}
-const mates = atk.filter((p) => p.id !== victim.id && p.pos !== 'Goleiro');
-const recv = mates.length ? pick(mates) : victim;
-await append(`${prefix} ${atkName} 프리킥 — 수비벽 5m. ${victim.name}가 ${recv.name}에게 짧게 연결해 다시 공격합니다.`,
-pitch('progress', 'success', ch, recv, { motion: { kind: 'freekick', actor: victim, target: recv } }));
-possessionNextAttackA = attackA;
-};
+  draw(now) {
+    const F = this.frames; while (F.length > 2 && F[1].t <= this.t) F.shift();
+    const a = F[0]; const b = F[1] || a; const k = b.t > a.t ? Math.max(0, Math.min(1, (this.t - a.t) / (b.t - a.t))) : 0;
+    this.view.show(a, b, k, now, { skip: this.rate > 3 });
+    this.paintClock(a);
+  }
 
-/** 체력·뛴 시간 계산 (상황 1번 = 시뮬 50초) */
-const tickStamina = () => {
-const secPer = SIM_HALF_SEC / SITUATIONS_PER_HALF;
-const drainFor = (p, ment) => {
-let d = 2.6 * (1.2 - getStat(p, 'wrk') / 99 * 0.3 - getStat(p, 'phy') / 99 * 0.25);
-if (p.pos === 'Goleiro') d *= 0.3;
-if (ment === 'attack') d *= 1.15; else if (ment === 'defend') d *= 0.9;
-return d;
-};
-plA.forEach((p) => { stamina[p.id] = Math.max(20, (stamina[p.id] ?? 100) - drainFor(p, mentA)); minutesPlayed[p.id] = (minutesPlayed[p.id] || 0) + secPer; });
-plB.forEach((p) => { stamina[p.id] = Math.max(20, (stamina[p.id] ?? 100) - drainFor(p, mentB)); minutesPlayed[p.id] = (minutesPlayed[p.id] || 0) + secPer; });
-[...benchA, ...benchB].forEach((p) => { stamina[p.id] = Math.min(100, (stamina[p.id] ?? 100) + 3.5); });
-};
+  paintClock(f) { const c = Math.floor(f.clock); this.md.setClock(`${f.half ? '후반' : '전반'} ${String(Math.floor(c / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}`); }
 
-const ROLE_KR = { Goleiro: 'GK', Fixo: 'DF', Ala: 'MF', Pivo: 'FW', 미정: '?' };
-/** 교체: 지친 필드 선수 ↔ 쉰 벤치 선수 (아직 못 뛴 선수 우선). 하프타임엔 최대 2명 */
-const rotateSubs = async (halfIdx, simSec, halftime) => {
-for (const slot of ['A', 'B']) {
-const field = slot === 'A' ? plA : plB;
-const bench = slot === 'A' ? benchA : benchB;
-if (!bench.length) continue;
-const teamName = slot === 'A' ? teamAName : teamBName;
-let left = halftime ? 2 : 1;
-const tired = field.filter((p) => p.pos !== 'Goleiro').sort((a, b) => (stamina[a.id] ?? 100) - (stamina[b.id] ?? 100));
-for (const out of tired) {
-if (left <= 0 || !bench.length) break;
-const unplayed = bench.some((b) => !minutesPlayed[b.id]);
-const needRest = (stamina[out.id] ?? 100) < (halftime ? (unplayed ? 95 : 80) : 62);
-if (!needRest) continue;
-let best = -1; let bestScore = -Infinity;
-bench.forEach((b, i) => {
-if ((stamina[b.id] ?? 100) < 70) return;
-const sc = fitOVR(b, out.pos) + (minutesPlayed[b.id] ? 0 : 12) + (stamina[b.id] ?? 100) / 10 - (b.pos === 'Goleiro' ? 25 : 0);
-if (sc > bestScore) { bestScore = sc; best = i; }
-});
-if (best < 0) continue;
-const b = bench.splice(best, 1)[0];
-const incoming = asRole(b, out.pos);
-const idx = field.findIndex((x) => x.id === out.id);
-field[idx] = incoming;
-liveScene.substitute(out.id, incoming, slot);
-const back = { ...out, pos: out.natPos || out.pos };
-delete back.natPos;
-bench.push(back);
-const fp = window.simFieldPositions && window.simFieldPositions[slot];
-if (fp && fp[out.id]) { fp[incoming.id] = { ...fp[out.id] }; delete fp[out.id]; }
-if (slot === 'A') extra.subsA++; else extra.subsB++;
-notePlayed();
-left--;
-const hl = halfIdx === 0 ? '전반' : '후반';
-const t = halftime ? '하프타임' : `${hl} ${String(Math.floor(simSec / 60)).padStart(2, '0')}:${String(simSec % 60).padStart(2, '0')}`;
-await append(`[${t}] 🔁 ${teamName} 교체 — OUT ${out.name} (체력 ${Math.round(stamina[out.id] ?? 0)}) · IN ${incoming.name} (${ROLE_KR[incoming.pos] || '?'})`, { attackA: slot === 'A', channel: 'center', phase: 'build', outcome: 'neutral', plA, plB, halfIdx, simSec, ballHolderId: null });
-}
-}
-};
+  marks(s) { return s.timeline.map((g) => ({ i: (g.half * 1200 + Math.min(1200, g.clock)) / 2400, side: g.side })); }
 
-/** 풋살: 사이드 전개 비중↑ (좌·우 약 38%씩) */
-const pickSimChannel = (attackA) => {
-const w = channelWeights(attackA ? tacA : tacB);
-const u = Math.random();
-if (u < w.left) return 'left';
-if (u < w.left + w.right) return 'right';
-return 'center';
-};
-/** 공격 측 연속 성공 — 2·3·4연속일 때 골 확률 가중 */
-let simChainSuccess = 0;
-/** 연속 패스·드리블 궤적(정규화 좌표, 캔버스 점선) */
-let simBallFlowTrail = [];
-/** 공격 실패 시 다음 이벤트 공격 방향(상대 턴) */
-let possessionNextAttackA = null;
+  paintLive() {
+    const s = this.snap;
+    this.md.setMomentum(momentumSvg(s.mom, { kits: this.kits, total: Math.round((HALF_S * 2) / 12), marks: this.marks(s), h: 30 }));
+    const tab = this.md.tab;
+    if (tab === 'stats' || tab === 'rate') this.md.refresh();
+    if ((tab === 'orders' || tab === 'subs') && isWide() && !this.panelBusy()) this.md.refresh();
+    if (this.canOrder) {
+      const adv = this.advice(this.order); const top = adv.find((x) => x.w >= 7);
+      this.md.badge('orders', top && top.key !== 'tired' ? '!' : '');
+      this.md.badge('subs', adv.some((x) => x.key === 'tired') ? '!' : '');
+    }
+  }
 
-function applySimChainAndFlow(opts) {
-if (opts.isGoalShot) {
-if (opts.ballHolderId && opts.plA && opts.plB) {
-const gHolder = [...opts.plA, ...opts.plB].find((p) => p.id === opts.ballHolderId);
-if (gHolder) {
-const { nx, ny } = simHolderBallNorm(gHolder, opts);
-simBallFlowTrail.push({ nx, ny });
-if (simBallFlowTrail.length > 12) simBallFlowTrail.shift();
-}
-}
-simChainSuccess = 0;
-return;
-}
-if (!opts.ballHolderId || !opts.plA || !opts.plB) return;
-const holder = [...opts.plA, ...opts.plB].find((p) => p.id === opts.ballHolderId);
-if (!holder) return;
-const atk = opts.attackA ? opts.plA : opts.plB;
-const atkSet = new Set(atk.map((p) => p.id));
-const holderIsAtk = atkSet.has(holder.id);
-if (opts.outcome === 'success' && holderIsAtk) {
-simChainSuccess++;
-const { nx, ny } = simHolderBallNorm(holder, opts);
-simBallFlowTrail.push({ nx, ny });
-if (simBallFlowTrail.length > 12) simBallFlowTrail.shift();
-return;
-}
-if (opts.outcome === 'neutral' && holderIsAtk) {
-const { nx, ny } = simHolderBallNorm(holder, opts);
-simBallFlowTrail.push({ nx, ny });
-if (simBallFlowTrail.length > 12) simBallFlowTrail.shift();
-return;
-}
-if (opts.outcome === 'fail') {
-simChainSuccess = 0;
-const { nx, ny } = simHolderBallNorm(holder, opts);
-simBallFlowTrail = [{ nx, ny }];
-possessionNextAttackA = !opts.attackA;
-return;
-}
-if (opts.outcome === 'neutral' && !holderIsAtk) {
-simChainSuccess = 0;
-const { nx, ny } = simHolderBallNorm(holder, opts);
-simBallFlowTrail = [{ nx, ny }];
-}
-}
+  panelBusy() { const el = this.md.el.querySelector('#mdPanelBody'); return !!(el && el.matches(':hover') && performance.now() - (this.actT || 0) < 2500); }
 
-/** 5초마다 1회: 패스/가로채기·드리블/수비·슈팅/반사신경 맞대결. 연속 성공 시 슈팅 기회와 xG가 올라갑니다. */
-const tryOneSituation = async (halfIdx, simSec) => {
-const halfLabel = halfIdx === 0 ? '전반' : '후반';
-const mm = String(Math.floor(simSec / 60)).padStart(2, '0');
-const ss = String(simSec % 60).padStart(2, '0');
-const prefix = `[${halfLabel} ${mm}:${ss}]`;
+  time(e) { return `${e.half ? '후' : '전'}${Math.floor(Math.min(1199, e.clock) / 60) + 1}'`; }
 
-const wrkBias = (teamMean(plA, 'wrk') - teamMean(plB, 'wrk')) / (halfIdx === 1 ? 550 : 750);
-let pAtk = ratio + mentDelta(mentA) - mentDelta(mentB) + wrkBias;
-let attackA = Math.random() < Math.max(0.28, Math.min(0.72, pAtk + (Math.random() * 0.06 - 0.03)));
-if (possessionNextAttackA !== null) {
-attackA = possessionNextAttackA;
-possessionNextAttackA = null;
-}
-const piece = setPiece;
-setPiece = null;
-if (piece) attackA = piece.attackA;
-if (attackA) live.possA++; else live.possB++;
-paintHud();
-const atk = attackA ? plA : plB;
-const def = attackA ? plB : plA;
-const atkName = attackA ? teamAName : teamBName;
-const defName = attackA ? teamBName : teamAName;
+  flushEvents(now) {
+    const ev = this.engine.events; const quick = this.rate > 3.5;
+    while (this.evI < ev.length && ev[this.evI].t <= this.t && !this.busy) {
+      const e = ev[this.evI++]; const r = this.say(e);
+      if (r) {
+        // 빨리 넘길 때는 자잘한 줄을 줄여요
+        const minor = ['step', 'set', 'hidden'].includes(r.cls) || (e.type === 'inter' && quick) || (e.type === 'play' && quick);
+        if (r.text && !(quick && minor)) { this.md.feed({ time: this.time(e), icon: r.icon, text: r.text, side: e.side, cls: r.cls, note: r.note }); if (!quick || ['goal', 'big', 'save', 'order'].includes(r.cls)) this.md.caption(r.cls === 'step' || r.cls === 'play' ? r.say || r.text : r.text, r.cls); } else if (r.note) this.md.feed({ note: r.note });
+        if (r.note && !quick && this.mode === 'full') this.md.toast(escapeHtml(r.note), 'note');
+      }
+      this.fx(e, now);
+    }
+  }
 
-let ch = pickSimChannel(attackA);
-const pitch = (phase, outcome, chOverride, ballHolder, extra) => ({
-attackA,
-channel: chOverride !== undefined ? chOverride : ch,
-phase,
-outcome: outcome || 'neutral',
-plA,
-plB,
-halfIdx,
-simSec,
-ballHolderId: ballHolder && ballHolder.id ? ballHolder.id : null,
-isGoalShot: !!(extra && extra.isGoalShot),
-broadcastFx: extra && extra.broadcastFx ? extra.broadcastFx : null,
-motion: extra && extra.motion ? extra.motion : null
-});
+  fx(e, now) {
+    const V = this.view; const fast = this.mode === 'fast';
+    if (e.type === 'goal') {
+      while (this.snaps.length > 1 && this.snaps[1].t <= e.t + 0.11) this.snaps.shift();
+      this.md.setScore(e.sa, e.sb);
+      const gx = e.side === 'A' ? 1 : 0; V.flash = { gx, t0: now };
+      V.showFx('GOAL!', this.kits[e.side].hex === '#facc15' ? '#facc15' : '#fde047', josa(`${this.nm(e.id)} · ${this.kits[e.side].short} ${e.sa} : ${e.sb}`), fast ? 900 : 1700);
+      try { confetti({ particleCount: fast ? 30 : 90, spread: 75, startVelocity: 38, origin: { y: 0.45 }, zIndex: 9999, disableForReducedMotion: true, colors: [this.kits[e.side].hex, '#ffffff', '#fde047'] }); } catch (err) { /* 무시 */ }
+      navigator.vibrate?.(60);
+      const attackA = e.side === 'A'; const before = this.goalsBy.get(e.id) || 0;
+      const special = peekFcGoalSpecial({ scorerGoalsBefore: before, mine: attackA ? e.sa : e.sb, theirs: attackA ? e.sb : e.sa, lastLeader: this.lastLeader, attackA });
+      this.goalsBy.set(e.id, before + 1);
+      if (e.sa !== e.sb) this.lastLeader = e.sa > e.sb;
+      if (!fast) this.manga(pickFcMangaScene({ kind: 'goal', attackA, special, gender: mangaGenderOf(this.names.get(e.id) || {}), team: attackA ? 'red' : 'blue' }), 700);
+      this.paintLive();
+    } else if (e.type === 'save' && e.xg > 0.34) {
+      V.showFx('SUPER SAVE', '#7dd3fc', this.nm(e.id), 1200);
+      if (!fast && this.mangaN < 2) { this.mangaN++; this.manga(pickFcMangaScene({ kind: 'superSave', gender: mangaGenderOf(this.names.get(e.id) || {}), team: e.side === 'A' ? 'red' : 'blue' }), 350); }
+    } else if (e.type === 'post' && !fast) V.showFx('골대!', '#fca5a5', null, 900);
+    else if (e.type === 'pk') V.showFx('PENALTY', '#fde047', `${this.kits[e.side].short} · ${this.nm(e.id)}`, 1300);
+    else if (e.type === 'tenm') V.showFx('10m 프리킥', '#fde047', '벽 없이 차요', 1300);
+    else if (e.type === 'powerplay' && e.on) V.showFx('POWER PLAY', '#fb923c', `${this.kits[e.side].short} 5명 공격!`, 1300);
+    else if (e.type === 'foul' && e.card && !fast) V.showFx('옐로카드', '#facc15', this.nm(e.id), 1000);
+    else if (e.type === 'sub' || e.type === 'order' || e.type === 'coach') { if (this.canOrder && this.human[e.side] && e.by === 'auto') this.md.toast(`🔁 ${escapeHtml(e.inName)} ↔ ${escapeHtml(e.outName)}`); }
+  }
 
-const atkField = atk.filter((p) => p.pos !== 'Goleiro');
-const pickAtk = () => {
-const pool = atkField.length ? atkField : atk;
-const weights = pool.map((p) => {
-let w = 1 + effStat(p, 'wrk') / 90;
-if (p.pos === 'Pivo') w += 1.35;
-else if (p.pos === 'Ala') w += 0.55;
-else if (p.pos === 'Fixo') w += 0.12;
-return w;
-});
-const sum = weights.reduce((a, b) => a + b, 0) || 1;
-let r = Math.random() * sum;
-for (let i = 0; i < pool.length; i++) {
-r -= weights[i];
-if (r <= 0) return pool[i];
-}
-return pool[pool.length - 1];
-};
-let actor = pickAtk();
-const gk = gkOf(def);
-if (piece && piece.kind === 'corner') {
-simChainSuccess = Math.max(simChainSuccess, 2);
-const taker = pick(atk.filter((p) => p.pos !== 'Goleiro')) || actor;
-await append(`${prefix} ⛳ 코너킥 — ${atkName} ${taker.name}가 올립니다. 골문 앞 자리싸움!`, pitch('danger', 'neutral', ch, taker, { motion: { kind: 'corner', actor: taker } }));
-lastPasser = { attackA, id: taker.id };
-} else if (piece && piece.kind === 'counter') {
-simChainSuccess = Math.max(simChainSuccess, 2);
-}
+  /** 만화 한 컷: 뜨는 동안 경기는 멈춤 */
+  async manga(id, wait) {
+    if (!id) return; this.busy = true;
+    await sleep(wait); if (!this.dead) await showMangaCutIn(id, { timeScale: 1 });
+    this.busy = false; this.last = performance.now();
+  }
 
-const sideHint = ch === 'left' ? '왼쪽 측면' : ch === 'right' ? '오른쪽 측면' : '중앙';
-const atkCtrl = teamMean(atk, 'pas') * 0.55 + teamMean(atk, 'dri') * 0.45 + (mentDelta(attackA ? mentA : mentB) * 40);
-const defTac = attackA ? tacB : tacA;
-const defCtrl = teamMean(def, 'int') * 0.5 + teamMean(def, 'def') * 0.5 - (mentDelta(attackA ? mentB : mentA) * 20) + (defTac.press === 'high' ? 3 : defTac.press === 'low' ? -2 : 0);
-const myTac = attackA ? tacA : tacB;
-const emptyNet = !!(piece && piece.emptyNet);
+  /* ───── 감독 ───── */
+  advice(side) {
+    const s = this.snap; const E = this.engine; const T = E.teams[side];
+    const live = { [side]: { ment: T.ment, tac: T.tac, pp: T.pp, ppMode: T.ppMode, fouls: T.fouls, shoutCd: T.shoutCd, list: T.list.map((a) => ({ id: a.id, p: a.p, slot: a.slot, st: a.stam })), bench: T.bench.map((p) => ({ id: p.id, p, st: T.benchStam[p.id] ?? 100 })) } };
+    return assistantAdvice(s, side, { fit: fitOVR, nm: this.nm, clockLeft: 1200 - this.frames[0].clock, live });
+  }
 
-/** 전술 패턴 진행: 단계마다 패스·드리블 맞대결. 끝까지 가면 슈터를 돌려주고, 끊기면 null */
-const runPlay = async (key) => {
-const play = PLAYS[key];
-const roles = resolveRoles(atk, ch);
-const side = attackA ? 'A' : 'B';
-if (!extra.plays[key]) extra.plays[key] = { A: { t: 0, s: 0, g: 0 }, B: { t: 0, s: 0, g: 0 } };
-const st = extra.plays[key][side];
-st.t++;
-const first = !seenPlays.has(key + side);
-seenPlays.add(key + side);
-if (play.side && ch === 'center') ch = Math.random() < 0.5 ? 'left' : 'right';
-const starter = roles[play.steps[0].from] || actor;
-await append(`${prefix} 📘 전술 노트 — ${atkName}의 [${play.name}]` + (first ? ` · ${play.lesson}` : ''),
-pitch('build', 'neutral', ch, starter, { motion: { kind: 'none' } }));
-for (let i = 0; i < play.steps.length; i++) {
-const step = play.steps[i];
-const from = roles[step.from] || actor;
-if (step.type === 'shot') { st.s++; return from; }
-const to = step.to ? roles[step.to] : null;
-if (step.type === 'pass' && (!to || to.id === from.id)) continue;
-const defField = def.filter((p) => p.pos !== 'Goleiro');
-const mark = pick(defField.length ? defField : def);
-const dribble = step.type === 'dribble';
-const atkV = dribble ? effStat(from, 'dri') + effStat(from, 'pac') * 0.2 : effStat(from, 'pas') * 0.75 + effStat(to, 'pst') * 0.25;
-const defV = dribble ? effStat(mark, 'def') + effStat(mark, 'phy') * 0.2 : effStat(mark, 'int') * 0.7 + effStat(mark, 'def') * 0.3;
-let pOk = 0.66 + ((atkV - defV) / 99) * 0.5;
-if (defTac.press === 'high') pOk -= i === 0 ? 0.08 : -0.02; // 전방 압박: 처음 패스가 어렵고, 넘기면 뒤가 비어요
-if (defTac.press === 'low') pOk += i === 0 ? 0.08 : -0.06; // 내려서기: 앞은 편하지만 골문 앞이 촘촘
-if (key === 'powerplay') pOk += 0.06;
-if (key === 'counter') pOk += 0.04;
-const ok = Math.random() < Math.max(0.35, Math.min(0.9, pOk));
-if (!ok) {
-lastPasser = null;
-if (Math.random() < 0.15) {
-await handleFoul(attackA, from, mark, prefix, ch, pitch, atk, def, gk, atkName, defName, step.run === 'box' || i >= play.steps.length - 2);
-return null;
-}
-bumpRating(mark.id, 0.22);
-bumpRating(from.id, -0.05);
-let counter = Math.random() < Math.max(0.08, Math.min(0.4, 0.2 + (teamMean(def, 'pac') - teamMean(atk, 'pac')) / 60));
-let tail = '';
-if (key === 'powerplay') {
-counter = true;
-setPiece = { kind: 'counter', attackA: !attackA, emptyNet: true };
-tail = josa(` ⚠️ 골대가 비었어요! ${defName}이(가) 빈 골문을 노립니다 — 파워플레이의 위험!`);
-} else if (counter) {
-setPiece = { kind: 'counter', attackA: !attackA };
-tail = ` ⚡ ${defName} 바로 역습!`;
-}
-const notes = DEFENSE_NOTES[defTac.press] || DEFENSE_NOTES.mid;
-const what = josa(dribble ? `${mark.name}이(가) 길을 막고 공을 빼앗습니다` : `${mark.name}이(가) 패스 길을 읽고 가로챕니다`);
-await append(`${prefix} ✋ ${defName} ${what}! [${play.name}] 실패. 🛡 ${pick(notes)}${tail}`,
-pitch('progress', 'fail', ch, mark, { motion: { kind: 'intercept', actor: from, defender: mark, counter } }));
-return null;
-}
-bumpRating(from.id, 0.08);
-const said = fillSay(step.say, roles, step);
-const learn = step.learn && (first || Math.random() < 0.3) ? ` 📘 ${step.learn}` : '';
-if (dribble) {
-await append(`${prefix} ${said}${learn}`, pitch('progress', 'success', ch, from, { motion: { kind: 'dribble', actor: from, defender: mark } }));
-} else {
-const later = play.steps.slice(i + 1).some((x) => x.to === step.from || (x.from === step.from && x.type === 'shot'));
-lastPasser = { attackA, id: from.id };
-if (i === play.steps.length - 2) bumpStat('keypass', from.id);
-await append(`${prefix} ${said}${learn}`, pitch('progress', 'success', ch, to, { motion: { kind: 'playpass', actor: from, target: to, defender: mark, run: step.run, passerRun: later ? 'forward' : null, say1: josa(`${play.name}: ${from.name}이(가) 동료의 움직임을 봅니다`), say2: said, badge: '전술' } }));
-}
-}
-return null;
-};
+  shout(k) {
+    const r = this.engine.shout(this.order, k);
+    if (r.wait) this.md.toast(`조금 뒤에 다시 외칠 수 있어요 (${Math.ceil(r.wait * 5 / 60)}분 뒤)`);
+    else if (r.ok) this.md.toast(`${SHOUTS[k].icon} <b>"${SHOUTS[k].label}"</b><br>${r.good ? '👍' : '🤔'} ${escapeHtml(r.why)}`, r.good ? 'good' : 'warn');
+    this.md.refresh('orders');
+  }
 
-let playShot = false;
-let playKey = null;
-const behindNow = attackA ? sa < sb : sb < sa;
-const powerplay = halfIdx === 1 && simSec >= SIM_HALF_SEC - 300 && behindNow && Math.abs(sa - sb) <= 2 && !piece && Math.random() < 0.7;
-const isCounterPiece = !!(piece && piece.kind === 'counter');
-if (!(piece && piece.kind === 'corner') && (powerplay || isCounterPiece || (simChainSuccess === 0 && Math.random() < 0.6))) {
-playKey = choosePlay({ tactic: myTac, counter: isCounterPiece, powerplay });
-if (playKey === 'powerplay' && !gkOf(atk)) playKey = 'diagonal';
-const shooter = await runPlay(playKey);
-if (!shooter) return;
-actor = shooter;
-playShot = true;
-}
-const success = playShot || Math.random() < clash(atkCtrl, defCtrl);
+  action(act, d) {
+    const E = this.engine; const s = this.order; const T = E.teams[s]; this.actT = performance.now();
+    if (act === 'side') { this.order = d.v; this.selOut = null; this.md.refresh(); return; }
+    if (act === 'ment' || act === 'pp') { E.setTactic(s, act, d.v); this.md.refresh(); return; }
+    if (act === 'press' || act === 'width' || act === 'focus') { E.setTactic(s, act, d.v); setTactic(this.kits[s].key, act, d.v); this.md.refresh(); return; }
+    if (act === 'shout') { this.shout(d.k); return; }
+    if (act === 'autosub') { T.autoSub = !T.autoSub; this.md.refresh(); return; }
+    if (act === 'pickout') { this.selOut = this.selOut === d.id ? null : d.id; this.md.refresh(); return; }
+    if (act === 'subin' || act === 'sub') {
+      const out = act === 'sub' ? d.out : this.selOut; const inn = act === 'sub' ? d.in : d.id;
+      if (out && E.substitute(s, out, inn, 'coach')) { this.md.toast(josa(`🔁 ${escapeHtml(this.nm(inn))}이(가) ${escapeHtml(this.nm(out))} 자리로 들어가요`), 'good'); this.selOut = null; }
+      this.md.refresh(); return;
+    }
+    if (act === 'advice') { const x = this.advice(s)[Number(d.i)]; if (x && x.act) this.action(x.act, { v: x.args.v, k: x.args.k, out: x.args.out, in: x.args.in }); return; }
+    if (act === 'talk') { this.talk = { tone: d.v, list: E.teamTalk(s, d.v) }; this.halfTime(true); return; }
+    if (act === 'second') { this.md.hideOverlay(); this.phase = 'play'; E.atHalf = false; this.last = performance.now(); this.view.showFx('후반 시작', '#fde047', null, 1200); return; }
+    if (act === 'close') { this.close(); return; }
+    if (act === 'again') { this.replay(); }
+  }
 
-if (!success) {
-const intr = pick(def);
-const marker = pick(def.filter((p) => p.id !== intr.id)) || intr;
-lastPasser = null;
-if (Math.random() < 0.2) {
-await handleFoul(attackA, actor, intr === gk ? marker : intr, prefix, ch, pitch, atk, def, gk, atkName, defName, simChainSuccess >= 2 || (simChainSuccess >= 1 && Math.random() < 0.3));
-return;
-}
-// 공이 터치라인 밖으로 → 상대 킥인 (풋살은 스로인 대신 킥인, 수비는 5m, 4초 안에)
-if (ch !== 'center' && Math.random() < 0.3) {
-const kicker = intr.pos === 'Goleiro' ? marker : intr;
-const mates = def.filter((p) => p.id !== kicker.id && p.pos !== 'Goleiro');
-const recv = mates.length ? pick(mates) : kicker;
-simChainSuccess = 0;
-await append(`${prefix} ${sideHint}에서 공이 터치라인 밖으로 — ${defName} 킥인! 수비는 5m 물러서고, ${kicker.name}가 4초 안에 차야 합니다. ${kicker.name} → ${recv.name}.`,
-pitch('build', 'neutral', ch, recv, { motion: { kind: 'kickin', actor, defender: kicker, target: recv, side: ch } }));
-possessionNextAttackA = !attackA;
-return;
-}
-// 빠른 팀이 공을 뺏으면 역습
-const paceEdge = (teamMean(def, 'pac') - teamMean(atk, 'pac')) / 60;
-const counter = Math.random() < Math.max(0.08, Math.min(0.4, 0.2 + paceEdge));
-if (counter) setPiece = { kind: 'counter', attackA: !attackA };
-bumpRating(intr.id, 0.22);
-bumpRating(actor.id, -0.06);
-const failKinds = [
-`${prefix} ${atkName} ${sideHint}. ${intr.name}(${simPosShort(intr)})가 발끝으로 끊어냅니다. ${atkName} 연결 아쉽게 무산.`,
-`${prefix} ${defName} ${intr.name}, 상대 패스 루트 읽고 인터셉트! ${atkName}는 한 템포 늦었습니다.`,
-`${prefix} 좁은 코트 ${sideHint}. ${marker.name}에게 시선이 갔다가 ${intr.name}에게 공이 넘어갑니다. ${atkName} 공격 흐름 끊깁니다.`,
-`${prefix} ${atkName} 전진 시도 — ${intr.name}가 몸을 싣고 막아냅니다. 아쉽게 놓치고 맙니다.`,
-`${prefix} ${intr.name}(${simPosShort(intr)}) 스틸 성공. ${defName} 볼 회수, ${atkName}는 다시 빌드업부터.`,
-`${prefix} ${sideHint} 2대1 압박! ${intr.name}가 가로채기에 성공합니다. ${atkName} 패스 타이밍이 살짝 빗나갔습니다.`
-];
-await append(failKinds[Math.floor(Math.random() * failKinds.length)] + (counter ? ` ⚡ ${defName} 빠르게 역습 나갑니다!` : ''), pitch('progress', 'fail', ch, intr, { motion: { kind: 'intercept', actor, defender: intr, counter } }));
-return;
-}
+  /* ───── 판 내용 ───── */
+  sideTabs() {
+    if (this.coach !== 'both') return '';
+    return `<div class="md-seg md-seg-side">${['A', 'B'].map((s) => `<button type="button" data-act="side" data-v="${s}" class="${this.order === s ? 'is-on' : ''}"><i style="background:${this.kits[s].hex}"></i>${this.kits[s].name}</button>`).join('')}</div>`;
+  }
 
-const nextChain = simChainSuccess + 1;
-/** 풋살은 코트가 좁아 슈팅이 잦아요 (한 경기 양 팀 합쳐 약 15~25개) */
-const atkTac = attackA ? tacA : tacB;
-// 첫 연결에서 바로 차는 건 중거리슛 → 잘 안 차고 잘 안 들어감. 박스 근처까지 들어가서 차는 게 대부분
-const shotChance = (nextChain >= 4 ? 0.85 : nextChain === 3 ? 0.74 : nextChain === 2 ? 0.6 : 0.12) + (defTac.press === 'high' && nextChain >= 2 ? 0.05 : 0);
-const longShot = !playShot && nextChain <= 1;
-const isShot = playShot || (shotChance > 0 && Math.random() < shotChance);
+  seg(label, act, opts, cur, hint) { return `<div class="md-field"><span>${label}</span><div class="md-seg">${Object.entries(opts).map(([k, l]) => `<button type="button" data-act="${act}" data-v="${k}" class="${cur === k ? 'is-on' : ''}">${l}</button>`).join('')}</div>${hint ? `<small>${hint}</small>` : ''}</div>`; }
 
-if (isShot) {
-const actorSho = effStat(actor, 'sho') + effStat(actor, 'cmp') * 0.25 + effStat(actor, 'pst') * 0.15;
-const gkRef = effStat(gk, 'ref') + effStat(gk, 'pst') * 0.2;
-const shotQuality = clash(actorSho + nextChain * 3, gkRef);
-let xg = (nextChain >= 4 ? 0.84 : nextChain === 3 ? 0.74 : nextChain === 2 ? 0.64 : 0.24) * shotQuality;
-if (defTac.press === 'low' && !longShot) xg *= 0.9;
-void atkTac;
-if ((attackA ? mentA : mentB) === 'attack') xg *= 1.12;
-if ((attackA ? mentB : mentA) === 'defend') xg *= 0.88;
-if (playShot && !emptyNet) xg *= 0.78; // 수비도 패턴을 알고 따라와요
-if (emptyNet) xg = Math.max(xg, 0.55);
-xg = Math.max(0.05, Math.min(emptyNet ? 0.75 : 0.6, xg));
-if (attackA) { live.shotA++; live.xgA += xg; } else { live.shotB++; live.xgB += xg; }
-paintHud();
-const rollGoal = Math.random() < xg;
-const lsTag = longShot ? ' (중거리 슛)' : '';
+  renderTab(k) {
+    const s = this.snap; const { A, B } = s; const K = this.kits;
+    if (k === 'stats') {
+      const t = A.poss + B.poss || 1; const pa = Math.round((A.poss / t) * 100); const pc = (x) => (x.pass ? Math.round((x.passOk / x.pass) * 100) : 0);
+      const plays = Object.entries(s.plays).filter(([key]) => PLAYS[key]).sort((a, b) => b[1].A.t + b[1].B.t - a[1].A.t - a[1].B.t).slice(0, 6);
+      return `<div class="md-names"><b><i style="background:${K.A.hex}"></i>${K.A.short}</b><b>${K.B.short}<i style="background:${K.B.hex}"></i></b></div>${statBars([
+        { label: '공 가진 시간', a: pa, b: 100 - pa, fmt: (v) => `${v}%` }, { label: '슛', a: A.shot, b: B.shot }, { label: '유효슛', a: A.on, b: B.on },
+        { label: '기대 득점(xG)', a: A.xg, b: B.xg, fmt: (v) => v.toFixed(1) }, { label: '패스 성공', a: pc(A), b: pc(B), fmt: (v) => `${v}%` }, { label: '공 뺏기', a: A.tackle + A.inter, b: B.tackle + B.inter }, { label: '파울', a: A.foul, b: B.foul },
+      ], K)}<h5 class="md-h">슛 지도</h5>${futsalShotMap(s.shots.map((q) => ({ ...q, name: this.nm(q.id) })), K)}<h5 class="md-h">공격한 길</h5>${laneBars(A.lane, B.lane, K)}
+${plays.length ? `<h5 class="md-h">쓴 작전 (시도 → 슛 · 골)</h5><div class="md-plays"><div class="md-pr md-pr-h"><span>작전</span><span>${K.A.short}</span><span>${K.B.short}</span></div>${plays.map(([key, v]) => `<div class="md-pr"><span>${escapeHtml(PLAYS[key].name.split(' (')[0])}</span>${['A', 'B'].map((x) => `<span>${v[x].t ? `<b>${v[x].t}</b> → ${v[x].s}${v[x].g ? ` · ${v[x].g}⚽` : ''}` : '–'}</span>`).join('')}</div>`).join('')}</div>` : ''}`;
+    }
+    if (k === 'rate') {
+      const f = this.frames[0]; const on = new Map(f.ps.map((p) => [p.id, p])); const ORD = { gk: 0, fixo: 1, alaL: 2, alaR: 3, pivo: 4 };
+      return ['A', 'B'].map((sd) => {
+        const cur = f.ps.filter((p) => p.side === sd).sort((x, y) => ORD[x.slot] - ORD[y.slot]).map((p) => p.id); const off = Object.keys(s.players).filter((id) => s.players[id].side === sd && !on.has(id) && s.players[id].sec > 3);
+        const row = (id) => { const x = s.players[id]; if (!x) return ''; const p = on.get(id); const bits = [x.goal && `⚽${x.goal > 1 ? x.goal : ''}`, x.assist && `🅰${x.assist > 1 ? x.assist : ''}`, x.save && `🧤${x.save}`, x.card && '🟨'].filter(Boolean).join(' '); return `<div class="md-pl ${p ? '' : 'is-off'}"><small>${p ? POS_KO[p.slot] : '교체'}</small><b>${escapeHtml(x.name)}</b><span>${bits}</span>${p ? stamBar(p.st) : '<span class="md-stam"></span>'}${rateBadge(x.rate)}</div>`; };
+        return `<h5 class="md-h"><i style="background:${K[sd].hex}"></i>${K[sd].name}</h5>${cur.map(row).join('')}${off.map(row).join('')}`;
+      }).join('') + '<p class="md-hint">초록 막대는 남은 체력이에요. 평점은 6.4에서 시작해 잘하면 오르고 실수하면 내려가요.</p>';
+    }
+    if (k === 'orders') return this.ordersHtml();
+    if (k === 'subs') return this.subsHtml();
+    return '';
+  }
 
-if (rollGoal) {
-if (attackA) { sa++; live.onA++; } else { sb++; live.onB++; }
-updScore();
-paintHud();
-if (playKey && extra.plays[playKey]) extra.plays[playKey][attackA ? 'A' : 'B'].g++;
-if (emptyNet) await append(`${prefix} 🥅 빈 골문! 골키퍼가 올라가 있던 틈을 놓치지 않습니다.`);
-bumpStat('goals', actor.id);
-bumpRating(actor.id, 1.05);
-bumpRating(gk.id, -0.28);
-const mates = atk.filter((x) => x.id !== actor.id);
-const lp = lastPasser && lastPasser.attackA === attackA && lastPasser.id !== actor.id ? atk.find((x) => x.id === lastPasser.id) : null;
-const assi = lp || (mates.length && Math.random() < 0.45 ? pick(mates) : null);
-lastPasser = null;
-if (assi) {
-bumpStat('assists', assi.id);
-bumpRating(assi.id, 0.38);
-}
-const df = pick(def.filter((p) => p.id !== gk.id)) || pick(def);
-const goalLines = assi
-? [
-`${prefix} ⚽ 골! ${atkName} ${actor.name}, 페널티 호라이즌에서 마무리! 어시스트 ${assi.name}. ${defName} ${gk.name} 손끝에 닿았지만 들어갑니다. ${sa}-${sb}`,
-`${prefix} ⚽ 들어갑니다! ${assi.name}→${actor.name} 원터치 연결 끝에 골. ${defName} ${df.name}는 막지 못했습니다. ${sa}-${sb}`
-]
-: [
-`${prefix} ⚽ 골! ${actor.name}가 골 앞 혼전을 가르며 강슛. ${defName} ${gk.name} 반응했으나 꺾이지 않습니다. ${sa}-${sb}`,
-`${prefix} ⚽ ${actor.name} 결정적 한 방! 풋살 골문 앞 각도 좁혔는데도 넣습니다. ${gk.name} 아쉬운 실점. ${sa}-${sb}`
-];
-await append(goalLines[Math.floor(Math.random() * goalLines.length)] + lsTag, pitch('danger', 'success', ch, actor, { isGoalShot: true, broadcastFx: 'goal', motion: { kind: 'shot', long: longShot, actor, gk, result: 'goal', assist: assi } }));
-await playGoalManga(attackA, actor);
-await goalContext(attackA, actor, prefix);
-return;
-}
+  ordersHtml() {
+    const s = this.order; const T = this.engine.teams[s]; const adv = this.advice(s);
+    const advHtml = adv.length ? adv.map((x, i) => `<div class="md-adv ${x.w >= 7 ? 'is-hot' : ''}"><span>${x.icon}</span><div><b>${escapeHtml(x.best ? `${PLAYS[x.best].name.split(' (')[0]} — ${x.title}` : x.title)}</b><p>${escapeHtml(x.why)}</p></div>${x.act ? `<button type="button" data-act="advice" data-i="${i}">${escapeHtml(x.label)}</button>` : ''}</div>`).join('') : '<div class="md-adv"><span>👀</span><div><b>조금 더 지켜봐요</b><p>경기가 진행되면 조수 코치가 바꿀 점을 알려 줘요.</p></div></div>';
+    const cd = T.shoutCd > 0;
+    return `${this.sideTabs()}<h5 class="md-h">🧑‍🏫 조수 코치</h5>${advHtml}
+<h5 class="md-h">팀 작전</h5>
+${this.seg('마음가짐', 'ment', { defend: '수비적', balanced: '균형', attack: '공격적' }, T.ment)}
+${this.seg('압박', 'press', TACTIC_OPTIONS.press.opts, T.tac.press, { high: '앞에서 뺏을 수 있지만 빨리 지치고 뒤가 비어요', mid: '하프라인에서 기다렸다 끊어요', low: '골문 앞을 촘촘히 막고 역습을 노려요' }[T.tac.press])}
+${this.seg('폭', 'width', TACTIC_OPTIONS.width.opts, T.tac.width)}
+${this.seg('공격 방향', 'focus', TACTIC_OPTIONS.focus.opts, T.tac.focus, { side: '파랄렐라·에이트를 자주 써요', center: '피보에게 넣고 세 번째 선수가 달려가요', balanced: '옆과 가운데를 섞어요' }[T.tac.focus])}
+${this.seg('파워플레이', 'pp', { off: '안 함', auto: '막판에 자동', on: '지금!' }, T.ppMode, T.pp ? '⚡ 지금 골키퍼까지 공격 중 — 골대가 비어 있어요!' : '')}
+<h5 class="md-h">외치기 ${cd ? `<small>${Math.ceil((T.shoutCd * 5) / 60)}분 뒤 다시</small>` : ''}</h5><div class="md-shoutgrid">${Object.entries(SHOUTS).map(([k, v]) => `<button type="button" data-act="shout" data-k="${k}" ${cd ? 'disabled' : ''}><span>${v.icon}</span><b>${v.label}</b><small>${v.desc}</small></button>`).join('')}</div>`;
+  }
 
-const saveProb = Math.max(0.18, Math.min(0.62, clash(gkRef, actorSho)));
-if (Math.random() < saveProb) {
-if (attackA) live.onA++; else live.onB++;
-paintHud();
-bumpStat('saves', gk.id);
-bumpRating(gk.id, 0.72);
-bumpRating(actor.id, 0.12);
-const saveLines = [
-`${prefix} 🧤 SUPER SAVE! ${defName} ${gk.name}가 ${actor.name}의 결정적 슈팅을 막아냅니다! (xG ${xg.toFixed(2)})`,
-`${prefix} 🧤 슈퍼 세이브! ${gk.name} 리플렉스로 ${actor.name} 강슛을 걷어냈습니다.`,
-`${prefix} 🧤 ${gk.name}의 기적 같은 선방! ${atkName} ${actor.name} — ${gk.name}가 코트를 살렸습니다.`
-];
-const corner = Math.random() < 0.4;
-if (corner) { setPiece = { kind: 'corner', attackA }; if (attackA) extra.cornersA++; else extra.cornersB++; }
-await append(saveLines[Math.floor(Math.random() * saveLines.length)] + lsTag + (corner ? ' 공이 라인 밖으로 — 코너킥!' : ''), pitch('danger', 'neutral', ch, gk, { broadcastFx: 'superSave', motion: { kind: 'shot', long: longShot, actor, gk, result: 'save', corner } }));
-await playManga(pickFcMangaScene({ kind: 'superSave', gender: mangaGenderOf(gk), team: attackA ? 'blue' : 'red' }));
-return;
-}
+  subsHtml() {
+    const s = this.order; const T = this.engine.teams[s]; const S = this.snap.players; const e = escapeHtml;
+    const sel = T.list.find((a) => a.id === this.selOut); const face = (id) => { const m = T.morale[id] || 0; return m > 0.35 ? '😄' : m > 0.08 ? '🙂' : m < -0.25 ? '😟' : '😐'; };
+    const r = (id) => (S[id] ? rateBadge(S[id].rate) : '');
+    const ORD = { gk: 0, fixo: 1, alaL: 2, alaR: 3, pivo: 4 };
+    const on = [...T.list].sort((a, b) => ORD[a.slot] - ORD[b.slot]).map((a) => `<button type="button" class="md-pl md-pl-b ${a.id === this.selOut ? 'is-sel' : ''}" data-act="pickout" data-id="${e(a.id)}"><small>${POS_KO[a.slot]}</small><b>${face(a.id)} ${e(a.p.name)}</b>${stamBar(a.stam)}${r(a.id)}</button>`).join('');
+    const pos = sel ? SLOT_POS[sel.slot] : null; const base = sel ? fitOVR(sel.p, pos) : 0;
+    const bench = [...T.bench].sort((a, b) => (pos ? fitOVR(b, pos) - fitOVR(a, pos) : 0)).map((p) => { const f = pos ? fitOVR(p, pos) : null; const st = T.benchStam[p.id] ?? 100; const dd = f == null ? '' : f - base;
+      return `<button type="button" class="md-pl md-pl-b" data-act="subin" data-id="${e(p.id)}" ${sel ? '' : 'disabled'}><small>${{ Goleiro: '골레이로', Fixo: '픽소', Ala: '아라', Pivo: '피보' }[p.natPos || p.pos] || '미정'}</small><b>${face(p.id)} ${e(p.name)}</b>${f == null ? '' : `<span class="md-fit ${dd > 0 ? 'up' : dd < 0 ? 'down' : ''}">${f}${dd ? ` (${dd > 0 ? '+' : ''}${dd})` : ''}</span>`}${stamBar(st)}${r(p.id)}</button>`; }).join('');
+    return `${this.sideTabs()}<h5 class="md-h">뛰고 있는 선수 <small>${sel ? '' : '뺄 선수를 누르세요'}</small></h5>${on}<h5 class="md-h">교체 선수 <small>${sel ? josa(`${e(sel.p.name)} 자리에 넣을 선수를 누르세요`) : ''}</small></h5>${bench || '<p class="md-hint">교체 선수가 없어요. 한 팀에 6명 이상 넣으면 교체할 수 있어요.</p>'}
+<button type="button" class="md-toggle ${T.autoSub ? 'is-on' : ''}" data-act="autosub" role="switch" aria-checked="${T.autoSub}"><span>지치면 자동으로 교체</span><i></i></button><p class="md-hint">풋살은 교체 횟수에 제한이 없어요. 쉬면 체력이 돌아와요.</p>`;
+  }
 
-bumpRating(actor.id, -0.08);
-lastPasser = null;
-if (Math.random() < 0.15) {
-if (attackA) live.onA++; else live.onB++;
-paintHud();
-await append(`${prefix} 🥅 땡! ${actor.name}의 슈팅이 골대를 강타합니다! ${gk.name}도 얼어붙었습니다. (xG ${xg.toFixed(2)})`, pitch('danger', 'fail', ch, actor, { motion: { kind: 'shot', long: longShot, actor, gk, result: 'post' } }));
-return;
-}
-const missLines = [
-`${prefix} ${actor.name}의 슈팅! 골문을 살짝 벗어납니다. (xG ${xg.toFixed(2)})`,
-`${prefix} ${sideHint}에서 ${actor.name} 감아차기 — ${gk.name}가 손 쓸 필요 없이 아웃.`,
-`${prefix} ${actor.name} vs ${gk.name}, 각도는 좋았으나 빗맞습니다. ${defName} 한숨 돌립니다.`
-];
-await append(missLines[Math.floor(Math.random() * missLines.length)] + lsTag, pitch('danger', 'fail', ch, actor, { motion: { kind: 'shot', long: longShot, actor, gk, result: 'miss' } }));
-return;
-}
+  /* ───── 하프타임·끝 ───── */
+  halfTime(redraw) {
+    if (!redraw) { this.phase = 'half'; this.talk = null; this.snaps = [this.engine.snapshot()]; this.md.closePanel(); }
+    const s = this.snap; const K = this.kits; const side = this.order; const t = s.A.poss + s.B.poss || 1; const pa = Math.round((s.A.poss / t) * 100);
+    const TALK = { praise: ['👏', '잘했어!', '좋은 점을 콕 집어 칭찬해요'], encourage: ['💪', '할 수 있어!', '지고 있거나 비겼을 때 힘을 줘요'], tactics: ['🧠', '작전 이야기', '차분하게 무엇을 바꿀지 말해요'], demand: ['⚡', '더 뛰자!', '강한 친구는 불타오르지만, 부담을 느끼는 친구도 있어요'] };
+    const MOOD = { great: ['🔥', '아주 의욕적'], good: ['🙂', '좋아졌어요'], same: ['😐', '그대로예요'], bad: ['😟', '부담스러워해요'] };
+    const talk = !this.canOrder ? '' : this.talk
+      ? `<h5 class="md-h">${TALK[this.talk.tone][0]} 선수들의 반응</h5><div class="md-moods">${this.talk.list.map((x) => `<div class="is-${x.mood}"><span>${MOOD[x.mood][0]}</span><b>${escapeHtml(x.name)}</b><small>${MOOD[x.mood][1]}</small></div>`).join('')}</div>`
+      : `<h5 class="md-h">선수들에게 뭐라고 할까요? <small>한 번만 고를 수 있어요</small></h5><div class="md-shoutgrid">${Object.entries(TALK).map(([k, v]) => `<button type="button" data-act="talk" data-v="${k}"><span>${v[0]}</span><b>${v[1]}</b><small>${v[2]}</small></button>`).join('')}</div>`;
+    const adv = this.canOrder ? this.advice(side).filter((x) => x.act !== 'shout') : [];
+    this.md.overlay(`<div class="md-half"><p class="md-rep-res">하프타임</p><div class="md-rep-score"><span><i style="background:${K.A.hex}"></i>${K.A.name}</span><b>${s.A.goal}<s>:</s>${s.B.goal}</b><span><i style="background:${K.B.hex}"></i>${K.B.name}</span></div>
+${statBars([{ label: '공 가진 시간', a: pa, b: 100 - pa, fmt: (v) => `${v}%` }, { label: '슛 (유효)', a: s.A.shot, b: s.B.shot }, { label: '기대 득점(xG)', a: s.A.xg, b: s.B.xg, fmt: (v) => v.toFixed(1) }], K)}
+${talk}${adv.length ? `<h5 class="md-h">🧑‍🏫 조수 코치의 후반 제안</h5>${adv.map((x) => `<div class="md-adv"><span>${x.icon}</span><div><b>${escapeHtml(x.best ? `${PLAYS[x.best].name.split(' (')[0]} — ${x.title}` : x.title)}</b><p>${escapeHtml(x.why)}</p></div></div>`).join('')}<p class="md-hint">후반이 시작되면 아래 작전·교체에서 바꿀 수 있어요.</p>` : ''}
+<button type="button" class="md-btn md-btn-main md-btn-wide" data-act="second">후반 시작</button></div>`, 'is-half');
+    if (!redraw && this.mode === 'fast' && !this.canOrder) setTimeout(() => { if (!this.dead && this.phase === 'half') this.action('second', {}); }, 1500);
+  }
 
-const kind = Math.floor(Math.random() * 5);
-const d1 = pick(def);
+  finishNow() {
+    if (this.phase === 'done') return;
+    this.phase = 'done'; const E = this.engine; E.runToEnd();
+    this.frames = [E.frame()]; this.t = E.t; this.finish(true);
+  }
 
-if (kind === 0) {
-const [p1, p2] = simPickTwoDistinct(atk);
-const z1 = simPosShort(p1);
-const z2 = simPosShort(p2);
-const mark = pick(def);
-bumpStat('keypass', p1.id);
-bumpRating(p1.id, 0.12);
-lastPasser = { attackA, id: p1.id };
-const passOkLines = [
-`${prefix} ${atkName} ${sideHint}. ${p1.name}(${z1})가 ${mark.name}(${simPosShort(mark)}) 압박을 등지고 ${p2.name}(${z2})에게 연결 성공.`,
-`${prefix} 원터치 교환! ${p1.name}→${p2.name}, ${defName} ${d1.name}가 붙기 전에 라인 통과합니다.`,
-`${prefix} ${p1.name}가 ${d1.name}와의 간격 벌리며 ${p2.name}에게. 좁은 코트에서 시야 좋습니다.`
-];
-await append(passOkLines[Math.floor(Math.random() * passOkLines.length)], pitch('progress', 'success', ch, p2, { broadcastFx: 'keyPass', motion: { kind: 'pass', actor: p1, target: p2, defender: mark } }));
-} else if (kind === 1) {
-const duel = pick(def);
-const wonDuel = Math.random() < clash(effStat(actor, 'dri') + effStat(actor, 'pac') * 0.2, effStat(duel, 'def') + effStat(duel, 'phy') * 0.2);
-if (!wonDuel) {
-bumpRating(duel.id, 0.2);
-bumpRating(actor.id, -0.05);
-await append(`${prefix} 1대1! ${actor.name} vs ${duel.name} — ${duel.name}가 몸으로 막아 돌파를 차단합니다.`, pitch('progress', 'fail', ch, duel, { motion: { kind: 'dribble', actor, defender: duel, result: 'fail' } }));
-return;
-}
-bumpStat('keypass', actor.id);
-bumpRating(actor.id, 0.14);
-const dribLines = [
-`${prefix} ${atkName} ${sideHint}. ${actor.name}가 ${duel.name}(${simPosShort(duel)})를 제치고 돌파합니다. 발재간 살아 있습니다.`,
-`${prefix} 1대1! ${actor.name} vs ${duel.name} — ${actor.name}가 몸으로 버티며 전진 성공.`,
-`${prefix} ${duel.name}의 태클 타이밍을 피해 ${actor.name}가 빗겨 나갑니다. ${defName} 수비 한 수 무력화.`
-];
-await append(dribLines[Math.floor(Math.random() * dribLines.length)], pitch('progress', 'success', ch, actor, { broadcastFx: 'keyPass', motion: { kind: 'dribble', actor, defender: duel } }));
-} else if (kind === 2) {
-const w = atk.filter((x) => x.pos === 'Ala' || x.pos === '미정' || x.pos === 'Pivo');
-const wx = w.length ? pick(w) : actor;
-const others = atk.filter((x) => x.id !== wx.id);
-const tgt = others.length ? pick(others) : wx;
-const back = pick(def);
-bumpStat('keypass', wx.id);
-bumpRating(wx.id, 0.12);
-lastPasser = { attackA, id: wx.id };
-const cutLines = [
-`${prefix} ${sideHint} ${wx.name}가 엔드라인 쪽으로 끌고 갔다가 ${back.name}를 앞에 두고 컷백! ${tgt.name}가 받아 전개합니다.`,
-`${prefix} 크로스형 컷백 — ${wx.name}→${tgt.name}. ${defName} ${back.name}가 막으려 했으나 연결됐습니다.`,
-`${prefix} 풋살식 사이드 연계. ${wx.name}가 골라인 근처에서 띄워주고 ${tgt.name}가 중앙에서 이어받습니다.`
-];
-await append(cutLines[Math.floor(Math.random() * cutLines.length)], pitch('danger', 'success', ch, tgt, { broadcastFx: 'keyPass', motion: { kind: 'cutback', actor: wx, target: tgt, defender: back } }));
-} else if (kind === 3) {
-const gkA = gkOf(atk);
-const lonPool = atk.filter((x) => x.id !== gkA.id);
-const lon = lonPool.length ? pick(lonPool) : actor;
-const high = pick(def);
-bumpStat('keypass', gkA.id);
-bumpRating(gkA.id, 0.1);
-lastPasser = { attackA, id: gkA.id };
-const longLines = [
-`${prefix} 골레이로 ${gkA.name} 롱킥! ${high.name} 라인 위로 넘겨 ${lon.name}가 잡았습니다. 상대 압박 한 번에 벗어납니다.`,
-`${prefix} ${gkA.name}가 손으로 배급 — ${lon.name}에게 직접. ${defName} ${high.name}는 높이 못 올렸습니다.`,
-`${prefix} 골키퍼 ${gkA.name}의 빠른 스로 — ${lon.name}에게 바로 연결, 전환 타이밍 좋습니다.`
-];
-await append(longLines[Math.floor(Math.random() * longLines.length)], pitch('build', 'success', ch, lon, { broadcastFx: 'keyPass', motion: { kind: 'long', actor: gkA, target: lon } }));
-} else {
-const press = pick(def);
-bumpStat('keypass', actor.id);
-bumpRating(actor.id, 0.08);
-const keepLines = [
-`${prefix} ${atkName} ${sideHint}. ${actor.name}가 ${press.name}의 압박 속에서도 볼 지키며 링으로 연계합니다.`,
-`${prefix} ${press.name}가 붙었지만 ${actor.name}가 몸싸움 이깁니다. 볼 소유 유지 성공.`,
-`${prefix} 좁은 공간, ${actor.name} 침착하게 터치 한 번 줄여서 팀 동료 쪽으로. ${defName} ${press.name} 아쉬운 압박.`
-];
-await append(keepLines[Math.floor(Math.random() * keepLines.length)], pitch('progress', 'success', ch, actor, { broadcastFx: 'keyPass', motion: { kind: 'keep', actor, defender: press } }));
-}
-};
+  finish() {
+    this.phase = 'done'; const E = this.engine; const s = E.snapshot(); this.snaps = [s];
+    this.md.setScore(s.A.goal, s.B.goal); this.md.closePanel(); this.md.pause(false);
+    if (!this.saved) { this.saved = true; try { this.opts.league?.onEnd?.(s, this); } catch (e) { console.error(e); } window.dispatchEvent(new CustomEvent('sim-match-end', { detail: { snap: s, home: this.kits.A.key, away: this.kits.B.key } })); }
+    this.md.overlay(reportHtml({ snap: s, kits: this.kits, nm: this.nm, league: this.opts.league?.doneNote || '', canLeague: !!this.opts.league }), 'is-report');
+    try { this.lock?.release?.(); } catch (e) { /* 무시 */ }
+    try { confetti({ particleCount: 130, spread: 100, origin: { y: 0.3 }, zIndex: 9999, disableForReducedMotion: true }); } catch (e) { /* 무시 */ }
+  }
 
-const kickPitch = { attackA: true, channel: 'center', phase: 'build', outcome: 'neutral', plA, plB, halfIdx: 0, simSec: 0, ballHolderId: null };
-const mentLabel = (code) => (code === 'attack' ? '공격적' : code === 'defend' ? '수비적' : '밸런스');
-try {
-await append(`━━ ${teamAName} vs ${teamBName} · 모의 풋살 (5vs5, 전·후반 각 20분, 교체 자유) ━━`, kickPitch);
-if (usedBots) {
-await append(`[연습 모드] 실제 소속 인원이 5명 미만인 팀은 자동 보조 선수로 채워 5vs5로 진행합니다. (가상 인원은 기록에 반영되지 않습니다)`, kickPitch);
-}
-await append(`전력 요약: ${teamAName} 출전 OVR 합 ${strA} (${mentLabel(mentA)})  |  ${teamBName} 출전 OVR 합 ${strB} (${mentLabel(mentB)})`, kickPitch);
-await append(`[전반 00:00] 킥오프 — 패스 vs 가로채기, 드리블 vs 수비, 슈팅 vs 반사신경으로 판정합니다. 공격적 템포는 슈팅을 늘리고, 수비적은 실점을 줄입니다.`, kickPitch);
-for (let halfIdx = 0; halfIdx < 2; halfIdx++) {
-setMatchClock(halfIdx, 0);
-liveScene.setRosters(plA, plB);
-// 전반은 홈, 후반은 원정이 킥오프
-const koTaker = (halfIdx === 0 ? plA : plB).find((p) => p.pos === 'Pivo') || (halfIdx === 0 ? plA : plB)[1];
-await liveScene.playEvent({ kind: 'kickoff', say: `${halfIdx === 0 ? '전반' : '후반'} 킥오프! ${halfIdx === 0 ? teamAName : teamBName} 공격으로 시작합니다` });
-if (koTaker) { liveScene.ball.holder = koTaker.id; }
-for (let si = 0; si < SITUATIONS_PER_HALF; si++) {
-const simSec = Math.min(SIM_HALF_SEC - 1, Math.floor(((si + 1) / SITUATIONS_PER_HALF) * SIM_HALF_SEC));
-setMatchClock(halfIdx, simSec);
-if (halfIdx === 1 && si >= SITUATIONS_PER_HALF - 3 && Math.abs(sa - sb) <= 1 && Math.random() < 0.4) {
-const behind = sa < sb ? teamAName : sb < sa ? teamBName : null;
-await append(behind ? `[후반 ${String(Math.floor(simSec / 60)).padStart(2, '0')}:${String(simSec % 60).padStart(2, '0')}] 막판! ${behind}가 골키퍼까지 올리며 총공세에 나섭니다.` : `[후반 ${String(Math.floor(simSec / 60)).padStart(2, '0')}:${String(simSec % 60).padStart(2, '0')}] 동점 상황, 남은 시간이 얼마 없습니다. 양 팀 모두 한 방을 노립니다!`);
-}
-await tryOneSituation(halfIdx, simSec);
-tickStamina();
-if ((si + 1) % 4 === 0 && si < SITUATIONS_PER_HALF - 1) await rotateSubs(halfIdx, simSec, false);
-await sleep(SITUATION_INTERVAL_MS);
-}
-setMatchClock(halfIdx, SIM_HALF_SEC);
-const hl = halfIdx === 0 ? '전반' : '후반';
-await append(`[${hl} 20:00] ${hl} 종료 휘슬`);
-if (halfIdx === 0) {
-const totH = live.possA + live.possB || 1;
-const paH = Math.round((100 * live.possA) / totH);
-await append(`[하프타임] 점유 ${paH}-${100 - paH} · 슈팅 ${live.shotA}-${live.shotB} (${live.onA}-${live.onB}) · xG ${live.xgA.toFixed(2)}-${live.xgB.toFixed(2)} · 스코어 ${sa}-${sb}`);
-await append(`[휴식] 하프타임 — 전술을 가다듬습니다. 선수들 체력을 회복합니다.`);
-[...plA, ...plB, ...benchA, ...benchB].forEach((p) => { stamina[p.id] = Math.min(100, (stamina[p.id] ?? 100) + 30); });
-halfFouls = { A: 0, B: 0 };
-await rotateSubs(halfIdx, SIM_HALF_SEC, true);
-}
-}
+  replay() {
+    if (this.opts.league) { this.md.hideOverlay(); this.md.openTab('feed'); return; }
+    this.md.hideOverlay(); this.boot(); this.saved = false; this.mode = getViewMode(); this.md.setSpeed(this.mode); this.md.setScore(0, 0); this.view.reset(); this.last = performance.now(); this.wake();
+    this.md.feed({ icon: '🔄', cls: 'info', text: '새 경기를 시작해요!' }); this.view.showFx('KICK OFF', '#fde047', null, 1500);
+  }
 
-await append(`━━ 최종 스코어 ${teamAName} ${sa} : ${sb} ${teamBName} ━━`);
-await append(`(모의 시뮬레이션 종료 · 서버 기록·EXP 미반영)`);
-renderSimPostMatchStats([...played.A.values()], [...played.B.values()], teamAName, teamBName, simStats, live, ratings, minutesPlayed, extra);
-} finally {
-setTimeout(() => liveScene.stop(), 1500);
-if (btn) { btn.disabled = false; btn.classList.remove('opacity-50', 'cursor-not-allowed'); }
-document.getElementById('simTacticalDetails')?.classList.remove('hidden');
-window.drawSimTacticalBoard();
-window.renderSimTacticalStrips();
+  async askExit() {
+    if (this.phase === 'done') { this.close(); return; }
+    if (this.asking) return; this.asking = true;
+    const was = this.md.paused; this.md.pause(true, 'ask');
+    const ok = await window.customConfirm('경기를 그만두고 나갈까요?\n지금까지의 결과는 남지 않아요.');
+    this.asking = false;
+    if (ok) this.close(); else { this.md.pause(was, 'ask'); this.last = performance.now(); }
+  }
+
+  close() {
+    this.dead = true; cancelAnimationFrame(this.raf); try { this.lock?.release?.(); } catch (e) { /* 무시 */ }
+    this.md.close(); running = null;
+    window.renderSimMatchTab?.(); this.opts.onClose?.();
+  }
 }
-};

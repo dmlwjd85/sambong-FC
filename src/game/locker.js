@@ -486,13 +486,6 @@ if (rowTap.getAttribute('data-sim-team') === team) return;
 window.setPlayerSimTeam(pid, team);
 });
 document.addEventListener('dragstart', (ev) => {
-const chip = ev.target.closest('.sim-tactical-chip');
-if (chip) {
-ev.dataTransfer.setData('text/sim-player', chip.getAttribute('data-sim-chip-id') || '');
-ev.dataTransfer.setData('text/sim-team', chip.getAttribute('data-sim-chip-team') || '');
-ev.dataTransfer.effectAllowed = 'copy';
-return;
-}
 const row = ev.target.closest('.sim-team-row');
 if (!row || row.getAttribute('draggable') !== 'true') return;
 dragSimPid = row.getAttribute('data-player-id');
