@@ -180,9 +180,12 @@ class Director {
   draw(now) {
     const F = this.frames; while (F.length > 2 && F[1].t <= this.t) F.shift();
     const a = F[0]; const b = F[1] || a; const k = b.t > a.t ? Math.max(0, Math.min(1, (this.t - a.t) / (b.t - a.t))) : 0;
-    this.view.show(a, b, k, now, { skip: this.rate > 3 });
+    this.view.show(a, b, k, now, { skip: this.rate > 3, frames: F, events: this.engine.events, t: this.t, paused: this.md.paused, bench: this.benchOf(a) });
     this.paintClock(a);
   }
+
+  /** 지금 코트에 없는 선수들 (벤치에 앉은 모습으로 보여 줌) */
+  benchOf(f) { const on = new Set(f.ps.map((p) => p.id)); const l = []; ['A', 'B'].forEach((s) => { const T = this.engine.teams[s]; [...T.list.map((a) => a.p), ...T.bench].forEach((p) => { if (!on.has(p.id)) l.push({ p, side: s }); }); }); return l; }
 
   paintClock(f) { const c = Math.floor(f.clock); this.md.setClock(`${f.half ? '후반' : '전반'} ${String(Math.floor(c / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}`); }
 
