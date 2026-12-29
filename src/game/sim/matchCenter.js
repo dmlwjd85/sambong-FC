@@ -6,7 +6,7 @@ import { countSimTeam, getSimLineup, padSimRosterWithBots, simSlotTeam } from '.
 import { ensureSimFieldPositions } from './formation.js';
 import { teamAreas, scoutPlan, winChance } from './assistant.js';
 import { getTactic, setTactic, TACTIC_OPTIONS } from './tactics.js';
-import { playSet, playPeople, playWho, PLAY_LEN, PLAY_LEVEL } from './playMatch.js';
+import { playSet, playNow, playPeople, playWho, PLAY_LEN, PLAY_LEVEL } from './playMatch.js';
 import { simStat, getCoachSide, setCoachSide, getViewMode, setViewMode, VIEW_MODES } from './match.js';
 
 const ROLE_KR = { Goleiro: 'GK', Fixo: 'DF', Ala: 'MF', Pivo: 'FW', 미정: '?' };
@@ -54,7 +54,7 @@ window.renderSimMatchTab = () => {
   const aA = teamAreas(cur.A, simStat); const aB = teamAreas(cur.B, simStat);
   const { plan, why } = scoutOf(cs); const same = Object.keys(plan).every((k) => tac[k] === plan[k]);
   const seg = (fn, opts, on) => `<div class="md-seg">${opts.map(([k, l]) => `<button type="button" onclick="${fn}('${k}')" class="${k === on ? 'is-on' : ''}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
-  const mode = getMode(); const ps = playSet.get(); const pk = (k) => ({ side: "window.setPlayOpt('side',", mode: "window.setPlayOpt('mode',", level: "window.setPlayOpt('level',", len: "window.setPlayOpt('len'," }[k]);
+  const mode = getMode(); const ps = playNow(); const pk = (k) => ({ side: "window.setPlayOpt('side',", mode: "window.setPlayOpt('mode',", level: "window.setPlayOpt('level',", len: "window.setPlayOpt('len'," }[k]);
   const pseg = (k, opts, on) => `<div class="md-seg">${opts.map(([v, l]) => `<button type="button" onclick="${pk(k)}'${v}')" class="${v === on ? 'is-on' : ''}" aria-pressed="${v === on}">${l}</button>`).join('')}</div>`; const ppl = playPeople(ps.side); const who = playWho(ps.side);
   const playOpts = `<div class="mc-opt"><span>내 팀</span>${pseg('side', [['A', kA.name], ['B', kB.name]], ps.side)}</div>
 <div class="mc-opt"><span>조작</span>${pseg('mode', [['ball', '공 가진 선수'], ['me', '내 선수 한 명만']], ps.mode)}</div>

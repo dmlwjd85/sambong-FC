@@ -64,7 +64,7 @@ let running = null;
 
 /** opts.league: { label, onEnd(snap), home, away } */
 window.runSimMatch = async (opts = {}) => {
-  if (running) return;
+  if (running || window.__play) return; // 직접 뛰는 중이면 겹쳐 열지 않아요
   if (window.playerState.isGuest) { window.customAlert('둘러보기는 경기를 돌릴 수 없어요. 내 이름으로 들어와 주세요.'); return; }
   if (countSimTeam('A') < 1 || countSimTeam('B') < 1) {
     window.customAlert(window.playerState.isGM ? '두 팀에 각각 한 명 이상 넣어 주세요. 분류표에서 옮기거나 팀 짜기를 쓰면 돼요.' : '아직 팀이 정해지지 않았어요. 감독님이 나눠 주면 경기를 볼 수 있어요.');

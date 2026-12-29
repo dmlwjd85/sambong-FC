@@ -235,6 +235,7 @@ export class LiveMatch extends FutsalMatch {
   resolveShot(s) {
     const mine = this.ball.mine; super.resolveShot(s); this.ball.mine = false;
     if (s.res === 'goal' && mine && s.side === this.me.side) this.mine.goal++;
+    if (s.res === 'save' && s.side !== this.me.side && s.kind !== 'pk' && s.kind !== 'tenm' && this.isMe(this.gk(this.me.side))) this.mine.save++;
   }
 
   stepShot(dt) { const s = this.shotFx; if (s && !s.told) { s.told = true; const gk = this.agent(s.gk); if (gk && !s.empty && s.kind !== 'pk' && s.kind !== 'tenm') this.diveAct(gk, s.res === 'goal' ? s.ey : s.ey, s.dur, s.res); else if (gk && s.side === this.me.side && !s.empty) this.diveAct(gk, s.res === 'save' ? s.ey : 20 - s.ey, s.dur, s.res); if (s.res === 'block') this.act(this.blocker, 'block', { at: this.t + s.dur, pri: 4 }); } super.stepShot(dt); }

@@ -102,14 +102,14 @@ export class MatchView extends LiveScene {
       const e = events[this.evI++]; const A = this.actors.get(e.id); const V = this.actors.get(e.vs); if (e.t < t - 0.6) continue; this.refCall(e); const r = Math.round(e.t * 10);
       const hit = (X, n, o) => X && !e.live && !(X.act && X.act.pri > (o?.pri || 2)) && X.play(n, e.t - ANIM[n].dur * (ANIM[n].hit || 0), { pri: 2, ...o }); const both = (n) => (r % 2 ? n : `${n}L`);
       if (e.type === 'shot') { if (ahead && A && !(A.act && A.act.t0 + A.act.dur > e.t && /shoot|toe|place|volley/.test(A.act.name))) hit(A, 'shoot', { pri: 3 }); this.crowdHype = Math.max(this.crowdHype, 1); } else if (e.type === 'tackle') { hit(A, both(r % 5 === 0 ? 'tackle' : r % 5 === 1 ? 'shoulder' : 'poke')); if (V) hit(V, 'stumble', { pri: 1 }); } else if (e.type === 'inter') hit(A, both('poke')); else if (e.type === 'block') { if (ahead) hit(A, both('block'), { pri: 3 }); } else if (e.type === 'foul') { if (ahead) { hit(A, both('tackle'), { pri: 3 }); if (V) V.play('fall', e.t, { pri: 4 }); } } else if (e.type === 'dribble') { if (ahead) { if (V) V.play('stumble', e.t + 0.1, { pri: 2 }); if (A) { const k = SKILLS[(r + A.h) % SKILLS.length]; A.play(k + (r % 2 ? 'L' : ''), e.t - 0.3, { yaw: A.yaw, pri: 2 }); } } } else if (e.type === 'goal') this.party(e); else if ((e.type === 'miss' || e.type === 'post') && (e.xg || 0.3) > 0.18) this.moods.set(e.id, { k: 'ouch', how: ['headHold', 'kneel', 'stomp', 'headHold'][(r + (A?.h || 0)) % 4], t0: e.t + 0.1, t1: e.t + 1.6 }); else if (e.type === 'save' && e.xg > 0.3) this.moods.set(e.id, { k: 'proud', how: 'fistPump', t0: e.t + 0.9, t1: e.t + 1.9 }); else if (e.type === 'end') this.finale(e);
-      else if (e.type === 'kickoff' && e.start) this.actors.forEach((X, id) => this.moods.set(id, { k: 'warm', how: ['hop', 'stretch', 'hop', 'idle'][X.h % 4], t0: e.t, t1: e.t + 1.2 }));
+      else if (e.type === 'kickoff' && e.start) this.actors.forEach((X, id) => { if (!X.act) X.play('bow', e.t, { pri: 0, dur: 1.1 }); this.moods.set(id, { k: 'warm', how: ['hop', 'stretch', 'hop', 'idle'][X.h % 4], t0: e.t, t1: e.t + 1.2 }); }); // 경기 전 인사
     }
   }
 
   party(e) {
     this.crowdJoy = 1; const star = this.actors.get(e.id); const mv = STAR_MOVES[((star?.h || 0) + Math.round(e.t)) % STAR_MOVES.length];
     this.actors.forEach((X, id) => { const mine = X.key.startsWith(e.side); const how = mine ? (id === e.id ? mv : ['cheer', 'clap', 'jumpUp', 'dance', 'cheer'][(X.h + Math.round(e.t)) % 5]) : ['headHold', 'handsHip', 'kneel', 'sad', 'stomp'][(X.h + Math.round(e.t)) % 5]; this.moods.set(id, { k: mine ? (id === e.id ? 'star' : 'joy') : 'sad', how, t0: e.t + (mine ? 0.12 : 0.35), t1: e.t + (mine ? 3.1 : 2.8) }); });
-    if (star && !LOOPY[mv]) this.later = { id: e.id, t: e.t + (mv === 'kneeSlide' ? 1.05 : 1.55), name: mv };
+    this.fives = { side: e.side, t: e.t + 1.8 }; if (star && !LOOPY[mv]) this.later = { id: e.id, t: e.t + (mv === 'kneeSlide' ? 1.05 : 1.55), name: mv };
   }
 
   finale(e) { const w = e.sa === e.sb ? null : e.sa > e.sb ? 'A' : 'B'; this.crowdJoy = 1; this.actors.forEach((X, id) => { const win = w && X.key.startsWith(w); this.moods.set(id, { k: !w ? 'even' : win ? 'joy' : 'sad', how: !w ? 'clap' : win ? ['cheer', 'jumpUp', 'dance', 'heart', 'pointUp'][X.h % 5] : ['handsHip', 'kneel', 'tired', 'sad'][X.h % 4], t0: e.t, t1: e.t + 99 }); }); }
@@ -141,6 +141,9 @@ export class MatchView extends LiveScene {
       if (A.act && /^(stumble|fall)/.test(A.act.name) && A.acting(t) && Math.random() < dtR * 5) this.bit('star', sx + (Math.random() - 0.5) * 14 * this.a, sy - 40 * this.a);
       return { A, a, x, y, sx, sy, own, gk, sp, yaw: A.yaw, kit: this.kits[a.side], name: a.p.name, st: a.st };
     });
+    // 골 뒤 가까이 모인 동료끼리 손뼉 마주치기
+    if (this.fives && t >= this.fives.t) { const L = this.list.filter((q) => q.a.side === this.fives.side && q.sp < 3 && !q.A.act); const used = new Set(); L.forEach((q) => { const m = !used.has(q) && L.find((z) => z !== q && !used.has(z) && Math.hypot(z.x - q.x, z.y - q.y) < 2.7); if (!m) return; used.add(q); used.add(m); q.A.play('highFive', t, { pri: 1, yaw: this.cyaw(m.x - q.x, m.y - q.y) }); m.A.play('highFive', t, { pri: 1, yaw: this.cyaw(q.x - m.x, q.y - m.y) }); }); if (used.size || t > this.fives.t + 1.4) this.fives = null; }
+    if (dead && moved && !opt.skip && Math.random() < dtR * 0.4) { const q = this.list.find((z) => z.st < 60 && z.sp < 0.4 && !z.A.act && !this.moods.has(z.a.id)); if (q) q.A.play('wipe', t, { pri: 0 }); }
     [...this.actors.keys()].forEach((id) => { if (!seen.has(id) && !(opt.bench || []).some((b) => b.p.id === id)) this.actors.delete(id); });
     this.moveBall(f0, f1, k, bx, by, t, now, opt); this.benchNow = opt.bench || []; if (holder) { const u = holder.side === 'A' ? bx : FIELD_L - bx; if (u > 28) this.crowdHype = Math.max(this.crowdHype, 0.35); }
     this.marker = dead && f0.dead && MARK[f0.dead.kind] && !opt.skip ? { x: f0.dead.x / FIELD_L, y: f0.dead.y / FIELD_W, label: MARK[f0.dead.kind] } : null; if (!opt.paused) { this.crowdJoy = Math.max(0, this.crowdJoy - dtR / 4.5); this.crowdHype = Math.max(0, this.crowdHype - dtR / 1.6); this.clock += dtR; this.moveRef(bx, by, dtR, t); } this.frame0 = f0; this.follow?.(dtR, opt); this.draw(now);

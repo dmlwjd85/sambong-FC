@@ -23,11 +23,15 @@
 | `sim/engine/matchEngine.js` | 풋살 매치 엔진(화면 없음): 열 명이 0.1초마다 스스로 판단. 패스·드리블·슛·선방·파울·킥인·코너·프리킥·PK·파워플레이·교체·체력·사기. 같은 씨앗이면 같은 경기 (테스트: `matchEngine.test.js`) |
 | `sim/playbook.js` | 공격 패턴(에이트·파랄렐라·피보 등)과 수비 노트, 조사(josa) 고르기 |
 | `sim/match.js` | 모의경기 진행(`runSimMatch`): 엔진을 조금 앞서 돌리며 화면에 맞춰 보여 줌. 보기 방식(전체/주요 장면/빠르게/결과), 작전·교체·외치기·하프타임 대화, 만화 한 컷 |
+| `sim/playMatch.js` | **직접 뛰기** 진행(`startPlay`): 안내·미션·단추 이름·코치 말·골 다시 보기·하프타임·결과. 결과는 저장하지 않음 |
+| `sim/engine/liveMatch.js` | 직접 뛰는 실시간 엔진(1/60초): 매치 엔진 위에 사람이 조작하는 선수. 차기 전 예비 동작, 달려들기, 개인기, 겨눈 슛, 4초 룰, 난이도 (테스트: `liveMatch.test.js`) |
+| `sim/playView.js` | 직접 뛰는 화면: 따라다니는 카메라, 패스 길 점선, 힘 막대, 작은 지도, 다시 보기 표시 |
+| `sim/play/controls.js`, `sim/play/sfx.js`, `sim/play/playUi.js` | 조이스틱·단추·글쇠·게임패드, 그 자리에서 만드는 효과음, 안내 화면 조각. 배드민턴과 같은 파일 |
 | `sim/matchdayShell.js` | 전체 화면 중계 틀(점수판·흐름·자막·아래 탭·판). 배드민턴과 같은 파일 |
 | `sim/matchView.js` | 도트 선수들이 뛰는 경기 화면. 엔진보다 조금 뒤를 보여 주며 앞일을 미리 읽어(plan) 차는 동작과 공이 떠나는 때를 맞춤 |
 | `sim/liveScene.js` | 전술판이 쓰는 번호표 코트 그림 (matchView의 바탕 클래스) |
 | `sim/pixel/athleteDraw.js` | 도트 선수 그리개: 관절 자세를 100×85칸의 그림으로 (여덟 방향, 음영 4단계, 얼굴·머리·등번호). DOM 없이 돌아가 검사 가능 |
-| `sim/pixel/poses.js` | 동작 모음(달리기·드리블·패스·슛·태클·다이빙·환호 등). `hit`은 공에 닿는 때 |
+| `sim/pixel/poses.js`, `posesLife.js`, `posesFutsal.js` | 동작 모음: 기본(달리기·패스·슛·태클·다이빙) / 몸짓·세리머니(두 앱 공용) / 풋살(발리·헤딩·칩·개인기·골키퍼). `hit`은 공에 닿는 때, `spin`은 도는 동작 |
 | `sim/pixel/athleteSprites.js` | 라커룸 얼굴 → 도트 머리 모양, 팀 유니폼, 그린 장 모아 두기, 그림자·고리·공 |
 | `sim/pixel/gym.js` | 광고판·관중석·이름표 |
 | `sim/pixel/futsalCourt.js` | 풋살 도트 바닥과 골대 |
@@ -51,3 +55,7 @@
 - 다른 파일의 값을 쓰려면 `import` 하세요. `let`으로 된 값(`db`, `auth`, 로그인 상태 등)은
   **선언한 파일 안에서만 바꿀 수 있습니다.** 다른 파일에서 바꿔야 하면 그 파일에 바꾸는 함수를 만드세요.
 - 파일을 불러올 때 바로 실행되는 코드는 두지 마세요. 시작할 때 할 일은 함수로 만들어 `initApp.js`에서 부릅니다.
+
+### 풋살·배드민턴이 함께 쓰는 파일
+
+한쪽을 고치면 다른 저장소에도 똑같이 넣어 주세요: `sim/matchdayShell.js`, `sim/charts.js`, `sim/pixel/athleteDraw.js`·`athleteSprites.js`·`poses.js`·`posesLife.js`·`gym.js`, `sim/play/*`, `src/play.css`, `league.js`, `leagueCore.js`, `coachReport.js`
