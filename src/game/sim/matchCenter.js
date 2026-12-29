@@ -6,6 +6,7 @@ import { countSimTeam, getSimLineup, padSimRosterWithBots, simSlotTeam } from '.
 import { ensureSimFieldPositions } from './formation.js';
 import { teamAreas, scoutPlan, winChance } from './assistant.js';
 import { getTactic, setTactic, TACTIC_OPTIONS } from './tactics.js';
+import { playSet, playPeople, playWho, PLAY_LEN, PLAY_LEVEL } from './playMatch.js';
 import { simStat, getCoachSide, setCoachSide, getViewMode, setViewMode, VIEW_MODES } from './match.js';
 
 const ROLE_KR = { Goleiro: 'GK', Fixo: 'DF', Ala: 'MF', Pivo: 'FW', 미정: '?' };
@@ -16,6 +17,10 @@ window.goTeamBuilder = () => { window.switchAppTab('home', 'tabWorkspace'); setT
 window.setCoach = (v) => { setCoachSide(v); window.renderSimMatchTab(); };
 window.setSimView = (v) => { setViewMode(v); window.renderSimMatchTab(); };
 window.applyScout = () => { const s = getCoachSide() === 'B' ? 'B' : 'A'; const { plan } = scoutOf(s); const key = simSlotTeam(s); Object.entries(plan).forEach(([k, v]) => setTactic(key, k, v)); window.renderSimMatchTab(); };
+/** 매치 센터 첫 칸: 'play' 직접 뛰기 / 'coach' 감독하기 */
+const getMode = () => { try { return localStorage.getItem('sfc_mc_mode') === 'coach' ? 'coach' : 'play'; } catch (e) { return 'play'; } };
+window.setMcMode = (v) => { try { localStorage.setItem('sfc_mc_mode', v); } catch (e) { /* 무시 */ } window.renderSimMatchTab(); };
+window.setPlayOpt = (k, v) => { playSet.set({ [k]: v }); window.renderSimMatchTab(); };
 window.setSimTactic = (slot, k, v) => { setTactic(simSlotTeam(slot), k, v); window.renderSimMatchTab(); };
 window.resetSimFormation = () => { window.simFieldPositions = { A: {}, B: {} }; window.renderSimMatchTab(); window.customAlert('선수들이 기본 위치에서 시작해요.'); };
 
@@ -49,11 +54,19 @@ window.renderSimMatchTab = () => {
   const aA = teamAreas(cur.A, simStat); const aB = teamAreas(cur.B, simStat);
   const { plan, why } = scoutOf(cs); const same = Object.keys(plan).every((k) => tac[k] === plan[k]);
   const seg = (fn, opts, on) => `<div class="md-seg">${opts.map(([k, l]) => `<button type="button" onclick="${fn}('${k}')" class="${k === on ? 'is-on' : ''}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
+  const mode = getMode(); const ps = playSet.get(); const pk = (k) => ({ side: "window.setPlayOpt('side',", mode: "window.setPlayOpt('mode',", level: "window.setPlayOpt('level',", len: "window.setPlayOpt('len'," }[k]);
+  const pseg = (k, opts, on) => `<div class="md-seg">${opts.map(([v, l]) => `<button type="button" onclick="${pk(k)}'${v}')" class="${v === on ? 'is-on' : ''}" aria-pressed="${v === on}">${l}</button>`).join('')}</div>`; const ppl = playPeople(ps.side); const who = playWho(ps.side);
+  const playOpts = `<div class="mc-opt"><span>내 팀</span>${pseg('side', [['A', kA.name], ['B', kB.name]], ps.side)}</div>
+<div class="mc-opt"><span>조작 방식</span>${pseg('mode', [['ball', '공 가진 선수'], ['me', '내 선수 한 명만']], ps.mode)}</div>
+${ps.mode === 'me' && ppl.length ? `<div class="mc-opt"><span>내 선수</span><select class="mc-who" onchange="window.setPlayOpt('who', this.value)" aria-label="조작할 선수">${ppl.map((p) => `<option value="${escapeHtml(p.id)}" ${who && who.id === p.id ? 'selected' : ''}>${escapeHtml(p.name)} · ${ROLE_KR[p.pos] || '?'} · ${getOVR(p)}</option>`).join('')}</select></div>` : ''}
+<div class="mc-opt"><span>난이도</span>${pseg('level', PLAY_LEVEL, ps.level)}</div><div class="mc-opt"><span>경기 시간</span>${pseg('len', Object.entries(PLAY_LEN).map(([k, v]) => [k, v[0]]), ps.len)}</div>`;
   const hero = `<section class="mc-hero"><div class="mc-vs">${teamCard('A', used)}<div class="mc-mid"><b>VS</b></div>${teamCard('B', used)}</div>
 ${ready ? `<div class="mc-win" aria-label="이길 확률"><i style="width:${w.a}%;background:${kA.hex}"></i><i style="width:${w.d}%;background:#64748b"></i><i style="width:${w.b}%;background:${kB.hex}"></i></div><div class="mc-winl"><span>${kA.short} 승 <b>${w.a}%</b></span><span>무 <b>${w.d}%</b></span><span>${kB.short} 승 <b>${w.b}%</b></span></div>` : `<p class="text-xs text-amber-300 text-center">두 팀에 선수가 있어야 시작할 수 있어요.</p>${window.playerState?.isGM ? '<button type="button" class="md-btn md-btn-mint" onclick="window.goTeamBuilder()"><i class="fa-solid fa-scale-balanced mr-1"></i>팀 짜러 가기</button>' : ''}`}
-<div class="mc-opt"><span>내가 감독할 팀</span>${seg('window.setCoach', [['A', kA.short], ['B', kB.short], ['both', '둘 다'], ['none', '구경만']], coach)}</div>
+<div class="mc-mode" role="radiogroup" aria-label="어떻게 할까요">${[['play', '직접 뛰기', '조이스틱으로 조작'], ['coach', '감독하기', '작전 짜고 중계 보기']].map(([k, l, d]) => `<button type="button" role="radio" aria-checked="${mode === k}" class="${mode === k ? 'is-on' : ''}" onclick="window.setMcMode('${k}')">${l}<small>${d}</small></button>`).join('')}</div>
+${mode === 'play' ? playOpts : `<div class="mc-opt"><span>내가 감독할 팀</span>${seg('window.setCoach', [['A', kA.short], ['B', kB.short], ['both', '둘 다'], ['none', '구경만']], coach)}</div>
 <div class="mc-opt"><span>보는 방식</span>${seg('window.setSimView', VIEW_MODES.filter((x) => x.k !== 'skip').map((x) => [x.k, { full: '전체 8분', key: '주요 장면 3분', fast: '빠르게 1분' }[x.k]]), view)}</div>
-<button type="button" id="btnSimStart" class="mc-start" onclick="window.runSimMatch()" ${ready ? '' : 'disabled'}><i class="fa-solid fa-play"></i> 경기 시작</button></section>`;
+`}
+<button type="button" id="btnSimStart" class="mc-start ${mode === 'play' ? 'is-play' : ''}" onclick="${mode === 'play' ? 'window.startPlay()' : 'window.runSimMatch()'}" ${ready ? '' : 'disabled'}><i class="fa-solid ${mode === 'play' ? 'fa-gamepad' : 'fa-play'}"></i> ${mode === 'play' ? '직접 뛰기 시작' : '경기 시작'}</button></section>`;
   const areas = ready ? `<div class="mc-areas"><div class="mc-ah"><b>${kA.short}</b><b>${kB.short}</b></div>${aA.map((a, i) => { const b = aB[i]; return `<div class="mc-ar"><b class="${a.v >= b.v ? 'up' : ''}">${a.v}</b><i class="l"><em style="width:${Math.max(4, (a.v - 30) * 1.45)}%;background:${kA.hex}"></em></i><span>${a.label}</span><i><em style="width:${Math.max(4, (b.v - 30) * 1.45)}%;background:${kB.hex}"></em></i><b class="${b.v >= a.v ? 'up' : ''}">${b.v}</b></div>`; }).join('')}</div>` : '';
   const scout = ready ? `<section class="fm-panel p-3"><h3 class="fm-section-title">상대 살펴보기</h3>${areas}
 <div class="mc-plan"><p class="mc-plan-h">🧑‍🏫 ${ck.name} 추천 작전 <span>${Object.entries(plan).map(([k, v]) => TACTIC_OPTIONS[k].opts[v]).join(' · ')}</span></p><ul>${why.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul><button type="button" class="md-btn ${same ? '' : 'md-btn-mint'}" onclick="window.applyScout()" ${same ? 'disabled' : ''}>${same ? '<i class="fa-solid fa-check mr-1"></i>이 작전으로 정했어요' : '이 작전으로 하기'}</button></div>

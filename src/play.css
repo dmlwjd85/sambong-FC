@@ -1,0 +1,63 @@
+/* ───────── 직접 뛰는 경기 (풋살·배드민턴 공용): 조이스틱·단추, 안내·결과 화면 ───────── */
+.md.is-play .md-mom, .md.is-play .md-tools, .md.is-play .md-nav, .md.is-play .md-feedcol, .md.is-play .md-panel { display: none !important; }
+.md.is-play .md-main { padding: 0; }
+.md.is-play .md-stage { display: flex; }
+.md.is-play .md-pitch { margin: 0; overflow: hidden; }
+.md.is-play .md-pitch canvas { border-radius: 0; box-shadow: none; }
+.md.is-play .md-cap { height: 46px; min-height: 0; margin-bottom: 4px; }
+.md-cap.is-hint { border-color: #2ee6a6; background: rgba(6,40,32,.82); }
+.md.is-play .md-toasts, .md.is-play .md-toasts.is-top { left: 10px; right: 72px; top: 10px; bottom: auto; width: auto; align-items: flex-start; z-index: 5; }
+.md.is-play .md-toast { max-width: 340px; font-size: 12.5px; padding: 8px 11px; }
+.md.is-replay .pc { opacity: 0; }
+
+.pc { position: absolute; inset: 0; z-index: 4; pointer-events: none; -webkit-touch-callout: none; transition: opacity .2s; }
+.pc-btns { transition: opacity .18s; } .pc.is-quiet .pc-btns { opacity: 0; } .pc.is-quiet .pc-b { pointer-events: none; } .md.is-replay .md-toasts { display: none; }
+.pc.is-off { opacity: 0; } .pc.is-off * { pointer-events: none !important; }
+.pc-zone { position: absolute; left: 0; bottom: 0; width: 50%; height: 60%; pointer-events: auto; touch-action: none; }
+.pc-stick { position: absolute; left: 88px; top: calc(100% - 92px); width: 116px; height: 116px; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(6,14,28,.36); border: 2.5px solid rgba(255,255,255,.42); opacity: .72; }
+.pc-stick.is-on { opacity: 1; border-color: #fde047; }
+.pc-stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(238,243,250,.92); border: 3px solid rgba(8,16,30,.5); }
+.pc-btns { position: absolute; right: 0; bottom: 0; width: 230px; height: 230px; }
+.pc-b { position: absolute; width: 82px; height: 82px; border-radius: 50%; pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: #fff; background: rgba(9,20,40,.72); border: 2.5px solid rgba(255,255,255,.5); }
+.pc-b .pc-ic svg { width: 26px; height: 26px; display: block; } .pc-b .pc-lb { font-size: 12.5px; font-weight: 800; line-height: 1.12; text-align: center; word-break: keep-all; max-width: 68px; }
+.pc-sub { width: 66px; height: 66px; } .pc-sub .pc-ic svg { width: 21px; height: 21px; } .pc-sub .pc-lb { font-size: 11.5px; max-width: 58px; }
+.pc-at-a { right: 14px; bottom: 26px; background: rgba(180,45,20,.82); } .pc-at-b { right: 108px; bottom: 14px; background: rgba(16,96,72,.84); } .pc-at-c { right: 18px; bottom: 122px; background: rgba(76,40,150,.82); } .pc-at-d { right: 98px; bottom: 108px; } .pc-at-e { right: 172px; bottom: 100px; }
+.pc-b.is-down { transform: scale(.92); border-color: #fde047; } .pc-b.is-dim { opacity: .34; }
+.pc-b.is-hot { border-color: #fde047; box-shadow: 0 0 0 4px rgba(253,224,71,.32); animation: pcHot .55s ease-in-out infinite alternate; }
+@keyframes pcHot { to { box-shadow: 0 0 0 9px rgba(253,224,71,.12); } }
+.pc-ring { position: absolute; inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); transform: rotate(-90deg); opacity: 0; pointer-events: none; } .pc-ring circle { fill: none; stroke: #4ade80; stroke-width: 7; stroke-dasharray: 289; stroke-dashoffset: calc(289 * (1 - var(--ch, 0))); }
+.pc-b.is-ch .pc-ring { opacity: 1; } .pc-b.is-over .pc-ring circle { stroke: #ef4444; }
+.pc kbd { display: none; position: absolute; top: -8px; right: -6px; font: 800 11px/1 var(--font-body); padding: 4px 6px; border-radius: 6px; background: #e8eef7; color: #0b1220; }
+/* 컴퓨터: 조이스틱 대신 글쇠. 단추는 경기장 아래 한 줄로 */
+@media (pointer: fine) {
+  .pc-stick, .pc-zone { display: none; } .pc-btns { left: 50%; right: auto; bottom: 12px; transform: translateX(-50%); width: auto; height: auto; display: flex; flex-direction: row-reverse; gap: 10px; }
+  .pc .pc-b { position: relative; inset: auto; width: auto; min-width: 132px; height: 50px; border-radius: 15px; flex-direction: row; gap: 8px; padding: 0 14px; cursor: pointer; } .pc .pc-b .pc-lb { max-width: none; font-size: 14px; white-space: nowrap; } .pc .pc-b .pc-ic svg { width: 21px; height: 21px; } .pc .pc-b .pc-ring { display: none; } .pc .pc-b.is-ch { box-shadow: inset 0 -5px 0 #4ade80; } .pc .pc-b.is-over { box-shadow: inset 0 -5px 0 #ef4444; }
+  .pc .pc-b kbd { display: block; position: static; order: -1; }
+}
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 540px) {
+  .md.is-play .md-cap { position: absolute; z-index: 4; top: 6px; left: 8px; max-width: 48%; margin: 0; height: auto; min-height: 30px; } .md.is-play .md-cap p { -webkit-line-clamp: 2; } .md.is-play .md-toasts, .md.is-play .md-toasts.is-top { top: 44px; right: auto; width: min(320px, 44%); bottom: auto; }
+  .pc-stick { left: 92px; top: calc(100% - 82px); } .pc-zone { width: 46%; height: 82%; } .pc-b { width: 74px; height: 74px; } .pc-sub { width: 60px; height: 60px; } .pc-at-a { right: 16px; bottom: 18px; } .pc-at-b { right: 102px; bottom: 10px; } .pc-at-c { right: 22px; bottom: 104px; } .pc-at-d { right: 98px; bottom: 94px; } .pc-at-e { right: 172px; bottom: 82px; }
+}
+
+/* 안내·결과 */
+.md-over.is-play-in .md-over-in { max-width: 460px; }
+.pl-in { display: grid; gap: 6px; } .pl-two > div { display: grid; gap: 6px; align-content: start; min-width: 0; } .pl-in h4 { text-align: center; font-size: 19px; font-weight: 800; word-break: keep-all; margin: 2px 0; } .pl-in .md-h { margin: 8px 0 3px; } .pl-in .md-btn-wide { min-height: 52px; font-size: 16px; margin-top: 8px; }
+.pl-stage { width: 100%; display: block; border-radius: 14px; background: linear-gradient(180deg, #16305a 0%, #1b3b6b 62%, #2f8f72 62%, #277a61 100%); image-rendering: pixelated; }
+.pl-mis { display: grid; gap: 5px; } .pl-mis li { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; align-items: center; gap: 8px; min-height: 40px; padding: 4px 12px; border-radius: 11px; background: rgba(255,255,255,.05); border: 1px solid #22314a; font-size: 14px; } .pl-mis i { font-style: normal; font-size: 18px; color: #64748b; } .pl-mis b { font-size: 13px; color: #a9b8cd; font-variant-numeric: tabular-nums; } .pl-mis .is-done { background: rgba(253,224,71,.12); border-color: rgba(253,224,71,.5); } .pl-mis .is-done i, .pl-mis .is-done b { color: #fde047; }
+.pl-how { display: grid; grid-template-columns: 96px minmax(0,1fr); gap: 12px; align-items: center; } .pl-how-s { text-align: center; display: grid; justify-items: center; gap: 3px; } .pl-how-s i { width: 62px; height: 62px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.45); background: radial-gradient(circle at 66% 34%, #eef3fa 0 13px, transparent 14px) rgba(255,255,255,.05); } .pl-how-s b { font-size: 13px; } .pl-how-s small { font-size: 11.5px; color: #a9b8cd; line-height: 1.3; word-break: keep-all; }
+.pl-how-b { display: grid; gap: 5px; } .pl-how-b p { display: grid; grid-template-columns: 58px minmax(0,1fr); gap: 8px; align-items: center; font-size: 12.5px; line-height: 1.35; color: #cbd5e1; word-break: keep-all; } .pl-how-b em { font-style: normal; font-weight: 800; font-size: 12.5px; text-align: center; padding: 6px 2px; border-radius: 9px; background: rgba(16,96,72,.84); color: #fff; } .pl-how-b p:nth-child(2) em { background: rgba(180,45,20,.85); } .pl-how-b p:nth-child(3) em { background: rgba(76,40,150,.85); } .pl-how-b p:nth-child(4) em { background: #1d4ed8; }
+.pl-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; } .pl-keys p { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cbd5e1; } .pl-keys kbd { min-width: 34px; text-align: center; padding: 5px 7px; border-radius: 7px; background: #e8eef7; color: #0b1220; font: 800 12px/1 var(--font-body); }
+.pl-stars { text-align: center; font-size: 34px; line-height: 1; color: #fde047; letter-spacing: 4px; } .pl-stars s { text-decoration: none; color: #2b3a54; }
+.pl-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0; } .pl-nums div { text-align: center; padding: 6px 4px; border-radius: 11px; background: rgba(255,255,255,.05); } .pl-nums b { display: block; font-family: var(--font-num); font-weight: 400; font-size: 27px; line-height: 1.05; } .pl-nums small { font-size: 11.5px; color: #a9b8cd; }
+.pl-btns { display: grid; grid-template-columns: 1.5fr 1.1fr 1fr; gap: 7px; margin: 4px -14px 0; padding: 10px 14px 8px; position: sticky; bottom: -20px; background: linear-gradient(180deg, transparent, #060d18 26%); z-index: 2; } .pl-btns .md-btn { min-height: 50px; padding: 0 6px; }
+
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 540px) { .md-over.is-play-in .md-over-in { max-width: 800px; } .pl-two { grid-template-columns: 1fr 1fr; gap: 20px; } .pl-two > div { gap: 5px; } .pl-two .md-h { margin: 4px 0 2px; } .pl-mis li { min-height: 36px; } .pl-two h4 { font-size: 17px; } .pl-two .md-rep-res { margin: 0; } .pl-two .pl-nums div { padding: 5px 4px; } .pl-two .pl-nums b { font-size: 22px; } }
+.pl-learn { display: grid; gap: 5px; } .pl-learn li { padding: 8px 11px; border-radius: 11px; border-left: 3px solid #38bdf8; background: rgba(56,189,248,.09); font-size: 13px; line-height: 1.4; color: #dbe7f5; word-break: keep-all; }
+
+/* 매치 센터의 '직접 뛰기 / 감독하기' */
+.mc-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .mc-mode button { min-height: 58px; border-radius: 14px; border: 2px solid #2a3b57; background: rgba(255,255,255,.04); color: #a9b8cd; font-weight: 800; font-size: 16px; display: grid; place-content: center; gap: 1px; } .mc-mode small { font-weight: 500; font-size: 11.5px; } .mc-mode .is-on { border-color: #2ee6a6; background: rgba(46,230,166,.13); color: #fff; } .mc-mode button:last-child.is-on { border-color: #fde047; background: rgba(253,224,71,.11); }
+.mc-start.is-play { background: linear-gradient(180deg, #4ff0b8, #17b981); color: #042c1e; box-shadow: 0 6px 18px rgba(46,230,166,.25); }
+.mc-who { width: 100%; min-height: 44px; border-radius: 11px; border: 1px solid #33445f; background: rgba(0,0,0,.3); color: #e8eef7; font-size: 14px; font-weight: 700; padding: 0 10px; }
+@media (min-width: 1024px) { .mc-hero > .mc-mode, .mc-hero > .mc-hint { grid-column: 1 / 3; } }
+.mc-hint { font-size: 12.5px; color: #a9b8cd; line-height: 1.45; word-break: keep-all; }
+@media (prefers-reduced-motion: reduce) { .pc-b.is-hot { animation: none; } }

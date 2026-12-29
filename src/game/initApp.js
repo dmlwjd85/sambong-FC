@@ -19,6 +19,7 @@ import './records.js';
 import './sim/roster.js';
 import './sim/formation.js';
 import './sim/match.js';
+import './sim/playMatch.js';
 import './sim/matchCenter.js';
 import './league.js';
 import './coachReport.js';

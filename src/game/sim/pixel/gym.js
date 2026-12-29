@@ -18,7 +18,7 @@ export function paintBoard(kits, w) {
 export function drawCrowd(sc, ctx) {
   const { s, a, dpr: D } = sc; const top = sc.rect.y0; const bh = 13; const by = top - (bh + 3) * a; if (by < 14 * a) return; const n = Math.min(40, Math.floor(sc.W / a / 27)); const rows = Math.max(1, Math.min(6, Math.ceil(by / a / 25) - 1));
   if (!sc.crowd || sc.crowd.length !== n * 2) sc.crowd = Array.from({ length: n * 2 }, (_, i) => { const hex = i % 3 === 0 ? sc.kits.A.hex : i % 3 === 1 ? sc.kits.B.hex : ['#e2e8f0', '#94a3b8', '#fbbf24'][(i % 5) % 3]; const A = new Athlete({ id: `crowd${i % 11}` }, crowdLook(i % 11), kitOf(hex, {})); A.phase = (i * 0.37) % 1; return A; });
-  const step = sc.W / n; const joy = sc.crowdJoy > 0; sc.crowd.forEach((A, i) => { const on = joy && (i * 13) % 10 < 9; A.dir = 0; A.base(on ? 'cheer' : 'idle', 0, on ? 0.02 + (i % 3) * 0.004 : 0.012); });
+  const step = sc.W / n; const joy = sc.crowdJoy > 0; const hype = (sc.crowdHype || 0) > 0.2; sc.crowd.forEach((A, i) => { const on = joy && (i * 13) % 10 < 9; const nm = on ? ['cheer', 'jumpUp', 'cheer', 'wave'][i % 4] : hype && i % 3 !== 1 ? (i % 5 === 0 ? 'wave' : 'clap') : 'idle'; A.dir = 0; A.base(nm, 0, on ? 0.02 + (i % 3) * 0.004 : nm === 'idle' ? 0.012 : 0.016); });
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sc.W * D, Math.round(by * D) + bh * s - s); ctx.clip();
   for (let r = rows - 1; r >= 0; r--) {
     const y = by + 17 * a - r * 25 * a; if (r) { ctx.fillStyle = r % 2 ? '#1c3358' : '#182c4e'; ctx.fillRect(0, Math.round((y - 7 * a) * D), sc.W * D, 25 * s); ctx.fillStyle = '#2f4f80'; ctx.fillRect(0, Math.round((y - 7 * a) * D), sc.W * D, s); }
@@ -31,9 +31,10 @@ export function drawCrowd(sc, ctx) {
 /** top: 공 가진(치는) 선수 이름만 맨 위에. 나머지는 바닥에 깔아서 선수 몸을 가리지 않게 */
 export function drawNames(sc, ctx, top) {
   const fs = clamp(Math.round(sc.a * 10), 9, 13); ctx.font = `700 ${fs}px ${fontStack('body')}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const B = sc.ball; const placed = [];
-  [...sc.list].sort((p, q) => (q.own ? 1 : 0) - (p.own ? 1 : 0) || Math.hypot(p.sx - B.sx, p.sy - B.sy) - Math.hypot(q.sx - B.sx, q.sy - B.sy)).forEach((q) => {
-    const n = String(q.name || '').slice(0, 4); const w = ctx.measureText(n).width + 7; const h = fs + 4; const y = Math.min(sc.H - h - 3, q.sy + 7 * sc.a); const b = [q.sx - w / 2, y, w, h]; if (placed.some((c) => b[0] < c[0] + c[2] && b[0] + b[2] > c[0] && b[1] < c[1] + c[3] && b[1] + b[3] > c[1])) return; placed.push(b); if (!!q.own !== top) return;
-    ctx.fillStyle = q.own ? '#fde047' : q.kit.hex; ctx.fillRect(Math.round(b[0]), Math.round(b[1]), Math.round(w), h); ctx.fillStyle = q.own || q.kit.dark ? '#111827' : '#fff'; ctx.fillText(n, q.sx, y + h / 2 + 0.5);
+  const top1 = (q) => (sc.hero ? q.hero : q.own); // 직접 뛸 때는 내가 조작하는 선수
+  [...sc.list].sort((p, q) => (top1(q) ? 1 : 0) - (top1(p) ? 1 : 0) || Math.hypot(p.sx - B.sx, p.sy - B.sy) - Math.hypot(q.sx - B.sx, q.sy - B.sy)).forEach((q) => {
+    const n = String(q.name || '').slice(0, 4); const w = ctx.measureText(n).width + 7; const h = fs + 4; const y = Math.min(sc.H - h - 3, q.sy + 7 * sc.a); const b = [q.sx - w / 2, y, w, h]; if (placed.some((c) => b[0] < c[0] + c[2] && b[0] + b[2] > c[0] && b[1] < c[1] + c[3] && b[1] + b[3] > c[1])) return; placed.push(b); if (!!top1(q) !== top) return; const own = top1(q);
+    ctx.fillStyle = own ? '#fde047' : q.kit.hex; ctx.fillRect(Math.round(b[0]), Math.round(b[1]), Math.round(w), h); ctx.fillStyle = own || q.kit.dark ? '#111827' : '#fff'; ctx.fillText(n, q.sx, y + h / 2 + 0.5);
     if (q.st != null && q.st < 70) { ctx.fillStyle = '#0b1220'; ctx.fillRect(Math.round(b[0]), Math.round(y + h), Math.round(w), 3); ctx.fillStyle = q.st < 42 ? '#ef4444' : '#facc15'; ctx.fillRect(Math.round(b[0]), Math.round(y + h), Math.round((w * q.st) / 100), 2); }
   });
 }

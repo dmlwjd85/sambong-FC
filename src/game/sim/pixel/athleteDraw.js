@@ -129,6 +129,12 @@ function face(out, head, hYaw, pitch, look, mood, skinP) {
     if (mood === 'joy' || mood === 'shout') { put(mx - (wide ? 1 : 0), my, INK); put(mx, my, INK); put(mx + 1, my, INK); if (wide) put(mx + 2, my, INK); put(mx, my + 1, red); put(mx + 1, my + 1, red); } else if (mood === 'sad' || mood === 'pain') { put(mx, my, INK); if (wide) put(mx + 1, my, INK); } else { put(mx, my, skinP[1]); if (wide) put(mx + 1, my, skinP[1]); }
   }
 }
+/** 거꾸로 도는 동안의 얼굴: 눈 두 점과 입만 */
+function flipFace(out, hc, R, B, up) {
+  const at = (az, e) => { const ce = Math.sqrt(1 - e * e); const n = add(add(B.l.map((v) => v * Math.sin(az) * ce), up, e), B.f, Math.cos(az) * ce); const v = view(add(hc, n, R)); const c = view(hc); return [Math.floor(v[0]), Math.floor(v[1]), v[2] - c[2]]; };
+  const put = (x, y, c) => { if (x < 0 || y < 0 || x >= CW || y >= CH) return; const i = y * CW + x; if (mat[i] === M.SKIN && part[i] === 1) px(out, x, y, c); };
+  [-0.44, 0.44].forEach((az) => { const q = at(az, -0.1); if (q[2] > 2) { put(q[0], q[1], INK); put(q[0] + 1, q[1], INK); put(q[0], q[1] + 1, INK); } }); const m = at(0, -0.56); if (m[2] > 2) { put(m[0], m[1], [150, 44, 52]); put(m[0] + 1, m[1], [150, 44, 52]); }
+}
 const GLYPH = { 0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 3, 1, 7], 4: [5, 5, 7, 1, 1], 5: [7, 4, 7, 1, 7], 6: [7, 4, 7, 5, 7], 7: [7, 1, 1, 2, 2], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7] };
 
 /**
@@ -145,7 +151,7 @@ export function drawAthlete(pose, yaw, look, kit, pal, out = new Uint8ClampedArr
     const sockTop = add(foot, sub(knee, foot), 0.62);
     if (gk) { limb(hip, knee, 3.1, 2.6, M.SHORTS, pt); limb(knee, foot, 2.5, 2.1, M.SHORTS, pt); } else { const hem = add(hip, sub(knee, hip), 0.72); limb(hem, knee, 2.45, 2.3, M.SKIN, pt); limb(hip, hem, 3.25, 3.25, M.SHORTS, pt); limb(knee, sockTop, 2.25, 2.35, M.SKIN, pt); limb(sockTop, foot, 2.4, 2.1, M.SOCK, pt); ball(sockTop, 2.45, M.TRIM, pt); limb(add(sockTop, sub(foot, sockTop), 0.16), foot, 2.42, 2.1, M.SOCK, pt); }
     // 신발: 발목 아래에서 발끝으로
-    const fp = J[`${k}p`] || 0; const fd = J[`${k}d`] || J.hf; const toe = norm(add(fd.map((v) => v * Math.cos(fp)), [0, 1, 0], Math.sin(fp))); const upv = norm(sub([0, 1, 0], toe.map((v) => v * toe[1]))); const heel = add(add(foot, upv, -1.1), toe, -1.1);
+    const fp = J[`${k}p`] || 0; const fd = J[`${k}d`] || J.hf; const UP = J.up || [0, 1, 0]; const toe = norm(add(fd.map((v) => v * Math.cos(fp)), UP, Math.sin(fp))); const upv = norm(sub(UP, toe.map((v) => v * dot(UP, toe)))); const heel = add(add(foot, upv, -1.1), toe, -1.1);
     limb(heel, add(heel, toe, 4.6), 2.05, 1.95, M.SHOE, pt); limb(add(heel, upv, -1.1), add(add(heel, toe, 4.9), upv, -1), 1.25, 1.1, M.SOLE, pt);
   });
   /* 몸통 */
@@ -154,7 +160,7 @@ export function drawAthlete(pose, yaw, look, kit, pal, out = new Uint8ClampedArr
   /* 팔 */
   const hands = {};
   [['l', 1, 4], ['r', -1, 5]].forEach(([k, sg, pt]) => {
-    const sh = add(add(pel, u, 10.1), s, sg * 4.7); const hint = J[`${k}e`] || add(add(f, s, -sg * 0.55), u, 0.15).map((v) => -v); const [el, ha] = ik(sh, J[`${k}h`], 6, 6, hint);
+    const sh = add(add(pel, u, 10.1), s, sg * 4.7); const hint = J[`${k}e`] || add(add(f, s, -sg * 0.55), u, 0.15).map((v) => -v); const ar = 6 * (J[`${k}r`] || 1); const [el, ha] = ik(sh, J[`${k}h`], ar, ar, hint); // lr·rr: 팔을 만화처럼 늘리는 배수
     const M1 = gk ? M.SLEEVE : M.SHIRT; if (gk) { limb(sh, el, 2.6, 2.2, M1, pt); limb(el, add(el, sub(ha, el), 0.8), 2.1, 1.9, M1, pt); ball(add(ha, sub(ha, el), 0.06), 2.75, M.GLOVE, pt); } else { const cuff = add(sh, sub(el, sh), 0.74); limb(cuff, el, 1.95, 1.85, M.SKIN, pt); limb(sh, cuff, 2.7, 2.6, M1, pt); ball(add(sh, sub(el, sh), 0.8), 2.45, M.TRIM, pt); limb(sh, add(sh, sub(el, sh), 0.6), 2.75, 2.7, M1, pt); limb(el, ha, 1.85, 1.7, M.SKIN, pt); ball(add(ha, norm(sub(ha, el)), 0.6), 2.05, M.SKIN, pt); }
     hands[k] = add(ha, norm(sub(ha, el)), 0.7);
   });
@@ -162,8 +168,9 @@ export function drawAthlete(pose, yaw, look, kit, pal, out = new Uint8ClampedArr
   const hc = add(add(neck, J.hu, 7.6), J.f, J.headF || 0.4); const R = 8.1; const hYaw = yaw + (J.headYaw || 0); const hp = J.headPitch || 0; const cy = Math.cos(hYaw); const sy = Math.sin(hYaw);
   const roll = Math.atan2(J.hu[0] * yawC + J.hu[2] * yawS, J.hu[1]); const cr = Math.cos(roll); const sr = Math.sin(roll);
   // 보이는 점 → 머리 기준 방향
-  const local = (nx, ny, nz) => { let wy = -ny * CA + nz * SA; const wz0 = ny * SA + nz * CA; let wx = nx; const wx2 = wx * cr - wy * sr; wy = wx * sr + wy * cr; wx = wx2; const lx = wx * cy - wz0 * sy; const lz = wx * sy + wz0 * cy; const cp = Math.cos(hp); const sp = Math.sin(hp); return [lx, wy * cp + lz * sp, lz * cp - wy * sp]; };
-  const fwd = [Math.sin(J.headYaw || 0), 0, Math.cos(J.headYaw || 0)]; const hl = [Math.cos(J.headYaw || 0), 0, -Math.sin(J.headYaw || 0)]; const H = (x, y, z) => add(add(add(hc, hl, x), J.hu, y), fwd, z);
+  const flipped = J.headB && ((nx, ny, nz) => { const wy = -ny * CA + nz * SA; const wz = ny * SA + nz * CA; const p = [nx * yawC - wz * yawS, wy, nx * yawS + wz * yawC]; return [dot(p, J.headB.l), dot(p, J.hu), dot(p, J.headB.f)]; }); // 공중제비: 머리도 몸과 함께
+  const local = flipped || ((nx, ny, nz) => { let wy = -ny * CA + nz * SA; const wz0 = ny * SA + nz * CA; let wx = nx; const wx2 = wx * cr - wy * sr; wy = wx * sr + wy * cr; wx = wx2; const lx = wx * cy - wz0 * sy; const lz = wx * sy + wz0 * cy; const cp = Math.cos(hp); const sp = Math.sin(hp); return [lx, wy * cp + lz * sp, lz * cp - wy * sp]; });
+  const B = J.headB; const fwd = B ? B.f : [Math.sin(J.headYaw || 0), 0, Math.cos(J.headYaw || 0)]; const hl = B ? B.l : [Math.cos(J.headYaw || 0), 0, -Math.sin(J.headYaw || 0)]; const H = (x, y, z) => add(add(add(hc, hl, x), J.hu, y), fwd, z);
   ball(hc, R, M.SKIN, 1); ball(H(0, -3.2, 1.2), 6.3, M.SKIN, 1); [-1, 1].forEach((k) => ball(H(k * 7.6, -1.6, -0.4), 1.9, M.SKIN, 1));
   if (look.style !== 'none') {
     const band = look.band && look.bandOn !== false; const stripe = look.streak;
@@ -183,7 +190,7 @@ export function drawAthlete(pose, yaw, look, kit, pal, out = new Uint8ClampedArr
     const h = hands[J.racket.hand]; const d = norm(J.racket.dir); wire(add(h, d, -2.6), add(h, d, 2), M.GRIP, 8, 1.6); rk = { h, d, sd: norm(cross(d, norm(J.racket.face || [0, 0, 1]))) }; J.racketAt = view(add(h, d, 16.6));
   }
   shade(out, pal);
-  face(out, { c: hc, r: R }, hYaw, hp, look, J.mood || 'calm', pal[M.SKIN]);
+  if (B) flipFace(out, hc, R, B, J.hu); else face(out, { c: hc, r: R }, hYaw, hp, look, J.mood || 'calm', pal[M.SKIN]);
   /* 등 번호와 가슴 띠 */
   const back = -Math.cos(yaw); const num = kit.num; const upright = u[1] > 0.8;
   if (upright && back > 0.5 && num != null) stampNumber(out, view(add(add(chest, u, 1.4), J.sf, -4.2)), num, pal[M.TRIM][4]);
