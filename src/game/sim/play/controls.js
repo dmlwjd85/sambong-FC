@@ -43,6 +43,8 @@ export function makeControls({ host, buttons, dash, onDown, onUp, onKey }) {
     b.addEventListener('click', (e) => { e.stopPropagation(); if (e.detail === 0) { down(k, 'key'); setTimeout(() => up(k), 60); } }); // 화면 읽기 도구·엔터 키
   });
   el.addEventListener('contextmenu', (e) => e.preventDefault());
+  // 아이폰: 화면 왼쪽 끝에서 밀 때 '뒤로 가기'가 되거나 두 번 눌러 확대되는 것 막기
+  [zone, ...by.values()].forEach((n) => n.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }));
 
   /* 글쇠 */
   const MOVE = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }; const keyOf = new Map(); buttons.forEach((b) => [b.key, ...(b.keys || [])].filter(Boolean).forEach((c) => keyOf.set(c, b.k)));
