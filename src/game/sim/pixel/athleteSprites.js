@@ -9,6 +9,7 @@ import { getPortraitUrl } from '../../ui.js';
 import { GENDER_MAP } from '../../constants.js';
 import { CW, CH, OX, OY, drawAthlete, makePalette } from './athleteDraw.js';
 import { ANIM } from './poses.js';
+import './posesLife.js';
 
 export { ANIM };
 const BLACK = '#262330'; const BROWN = '#74452a';
@@ -65,7 +66,7 @@ export class Athlete {
 
   /** 지금 보여 줄 장: t = 경기 시계 */
   frame(t) {
-    const a = this.act; if (a) { const A = ANIM[a.name]; const k = (t - a.t0) / a.dur; if (k >= 0 && k < 1) { if (a.yaw != null) this.turn(a.yaw, true); return this.cell(a.name, Math.min(A.n - 1, Math.floor(k * A.n))); } if (k >= 1 || k < -2) this.act = null; }
+    const a = this.act; if (a) { const A = ANIM[a.name]; const k = (t - a.t0) / a.dur; if (k >= 0 && k < 1) { if (a.yaw != null) this.turn(A.spin ? a.yaw - A.spin(k) : a.yaw, true); return this.cell(a.name, Math.min(A.n - 1, Math.floor(k * A.n))); } if (k >= 1 || k < -2) this.act = null; }
     const A = ANIM[this.name]; return this.cell(this.name, Math.floor(this.phase * A.n) % A.n);
   }
 
@@ -91,6 +92,17 @@ export const shadow = (w = 20, h = 8) => prop(`sh${w}x${h}`, w, h, (put) => { fo
 /** 발밑 팀 색 고리 */
 export const ring = (hex, w = 26, h = 12) => prop(`ring${hex}${w}`, w, h, (put) => { const c = rgb(hex); const d = rgb(mixHex(hex, '#0b1020', 0.55)); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const f = (rx, ry) => ((x + 0.5 - w / 2) / rx) ** 2 + ((y + 0.5 - h / 2) / ry) ** 2; if (f(w / 2, h / 2) <= 1 && f(w / 2 - 2, h / 2 - 2) > 1) { const q = f(w / 2 - 1, h / 2 - 1) > 1 && y > h / 2; put(x, y, ...(q ? d : c)); } else if (f(w / 2, h / 2) <= 1) put(x, y, ...c, 46); } });
 export const arrow = () => prop('arrow', 9, 6, (put) => { ['222222222', '211111112', '021111120', '002111200', '000212000', '000020000'].forEach((r, y) => [...r].forEach((v, x) => { if (v === '1') put(x, y, 253, 224, 71); else if (v === '2') put(x, y, 40, 28, 10); })); });
+
+/* 작은 효과 그림: 글자 하나가 색 하나 */
+const ICONS = {
+  heart: [['.kk.kk.', 'kppkppk', 'kpwpppk', 'kpppppk', '.kpppk.', '..kpk..', '...k...'], { k: '#5b1230', p: '#ff5c8a', w: '#ffd3e0' }],
+  sweat: [['..k..', '.kbk.', 'kbbbk', 'kbwbk', '.kkk.'], { k: '#1b3a5c', b: '#7dd3fc', w: '#ffffff' }],
+  star: [['..k..', '.kyk.', 'kyyyk', '.kyk.', '..k..'], { k: '#5b4306', y: '#fde047' }],
+  note: [['..kkk.', '..kwk.', '..k.k.', 'kkk.k.', 'kwkkk.', 'kkkwk.', '..kkk.'], { k: '#4c1d95', w: '#e9d5ff' }],
+  bang: [['.kk.', 'krrk', 'krrk', 'krrk', '.kk.', 'krrk', '.kk.'], { k: '#3b0a0a', r: '#fb7185' }],
+  puff: [['.www.', 'wwwww', '.www.'], { w: '#d7efe4' }],
+};
+export const icon = (name) => { const [rows, col] = ICONS[name]; return prop(`ic-${name}`, rows[0].length, rows.length, (put) => rows.forEach((r, y) => [...r].forEach((c, x) => { if (col[c]) put(x, y, ...rgb(col[c])); }))); };
 
 /** 굴러가는 도트 공: m = 3×3 돌림 행렬 */
 const PENT = (() => { const g = (1 + Math.sqrt(5)) / 2; const l = Math.hypot(1, g); const o = []; [-1, 1].forEach((a) => [-1, 1].forEach((b) => { o.push([0, a / l, (b * g) / l], [a / l, (b * g) / l, 0], [(b * g) / l, 0, a / l]); })); return o; })();

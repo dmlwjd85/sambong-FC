@@ -5,6 +5,7 @@
  * 가로 휴대폰: 판이 오른쪽에서 나와요. PC: 왼쪽 중계, 가운데 경기장, 오른쪽 판 (늘 보임)
  *
  * 경기 내용은 모르고, 각 종목이 cfg로 넘긴 함수만 불러요.
+ * cfg.play: 직접 뛰는 경기 — 탭·속도·중계 칸 없이 경기장을 크게 쓰고, 위에 소리 단추가 생겨요. 스페이스는 단추로 쓰고 멈춤은 Esc·P
  */
 import { escapeHtml } from '../utils.js';
 
@@ -23,13 +24,14 @@ export function openMatchday(cfg) {
   if (current) current.close();
   const K = cfg.kits;
   const el = document.createElement('div');
-  el.className = 'md'; el.id = 'matchday';
+  el.className = cfg.play ? 'md is-play' : 'md'; el.id = 'matchday';
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '모의경기');
   const name = (s) => `<span class="md-team md-team-${s}"><i style="background:${K[s].hex}"></i><b>${escapeHtml(K[s].short)}</b></span>`;
   el.innerHTML = `
 <header class="md-top">
   <button type="button" class="md-ib" data-md="exit" aria-label="경기 나가기"><i class="fa-solid fa-xmark"></i></button>
   <div class="md-sb">${name('A')}<div class="md-sb-mid"><div class="md-score" aria-live="polite"><b id="mdA">0</b><s>:</s><b id="mdB">0</b></div><div class="md-clock" id="mdClock"></div></div>${name('B')}</div>
+  ${cfg.play ? '<button type="button" class="md-ib" data-md="sound" aria-label="소리 켜고 끄기"><i class="fa-solid fa-volume-high"></i></button>' : ''}
   <button type="button" class="md-ib md-ib-main" data-md="pause" aria-label="잠깐 멈추기"><i class="fa-solid fa-pause"></i></button>
 </header>
 <div class="md-mom" id="mdMom" aria-hidden="true"></div>
@@ -99,13 +101,14 @@ export function openMatchday(cfg) {
     },
     pause(on, why = 'user') {
       if (paused === on) return; paused = on;
-      el.classList.toggle('is-paused', on); $('mdPauseTag').classList.toggle('hidden', !on || why !== 'user');
+      el.classList.toggle('is-paused', on); $('mdPauseTag').classList.toggle('hidden', !on || why !== 'user' || !!cfg.play);
       const b = el.querySelector('[data-md="pause"]'); b.innerHTML = `<i class="fa-solid ${on ? 'fa-play' : 'fa-pause'}"></i>`; b.setAttribute('aria-label', on ? '계속하기' : '잠깐 멈추기');
       if (why === 'user') autoPaused = false;
       cfg.onPause?.(on, why);
     },
     setSpeed(k) { el.querySelectorAll('[data-md="speed"]').forEach((b) => { const on = b.dataset.k === k; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on); }); },
     toast(html, cls = '') { const t = document.createElement('div'); t.className = `md-toast ${cls}`; t.innerHTML = html; const box = $('mdToasts'); if (!box.children.length || window.innerWidth < 1024) box.classList.toggle('is-top', box.parentElement?.dataset.low === '1'); const keep = window.innerWidth >= 1024 ? 1 : 0; while (box.children.length > keep) box.firstChild.remove(); box.appendChild(t); setTimeout(() => t.remove(), 3400); },
+    setSound(v) { const b = el.querySelector('[data-md="sound"]'); if (b) { b.innerHTML = `<i class="fa-solid ${v ? 'fa-volume-high' : 'fa-volume-xmark'}"></i>`; b.setAttribute('aria-pressed', !!v); } },
     badge(k, text) { const e = el.querySelector(`.md-nav [data-k="${k}"] em`); if (!e) return; e.textContent = text || ''; e.classList.toggle('hidden', !text); },
     overlay(html, cls = '') { const o = $('mdOver'); o.className = `md-over ${cls}`; $('mdOverIn').innerHTML = html; $('mdOverIn').scrollTop = 0; },
     hideOverlay() { $('mdOver').classList.add('hidden'); $('mdOverIn').innerHTML = ''; },
@@ -132,24 +135,26 @@ export function openMatchday(cfg) {
       case 'tab': md.openTab(k); break;
       case 'closepanel': md.closePanel(); break;
       case 'orient': cfg.onOrient?.(); break;
+      case 'sound': md.setSound(cfg.onSound?.()); break;
       case 'shoutmenu': toggleShouts(); break;
       case 'shout': toggleShouts(false); cfg.onShout?.(k); break;
       default:
     }
   });
   let rt = 0;
-  const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { if (closed) return; if (isWide() && !tab) md.openTab(cfg.tabs.find((t) => t.k !== 'feed').k); cfg.onResize?.(); }, 80); };
+  const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { if (closed) return; if (isWide() && !tab && !cfg.play) md.openTab(cfg.tabs.find((t) => t.k !== 'feed').k); cfg.onResize?.(); }, 80); };
   const onPop = () => { if (closed) return; pushed = false; if (tab && !isWide()) { md.closePanel(); push(); return; } push(); cfg.onExit?.(); };
   const push = () => { try { history.pushState({ md: 1 }, ''); pushed = true; } catch (e) { /* 무시 */ } };
   const onKey = (e) => {
     if (closed || md.overlayOpen || /input|select|textarea/i.test(e.target.tagName)) return;
+    if (cfg.play) { if (e.key === 'Escape' || e.code === 'KeyP') { e.preventDefault(); md.pause(!paused); } return; }
     if (e.key === ' ') { e.preventDefault(); md.pause(!paused); } else if (e.key === 'Escape') { if (tab && !isWide()) md.closePanel(); else cfg.onExit?.(); }
   };
   window.addEventListener('resize', onResize); window.addEventListener('popstate', onPop); document.addEventListener('keydown', onKey);
   push();
   md.setSpeed(cfg.speed);
   current = md;
-  if (isWide()) md.openTab(cfg.tabs.find((t) => t.k !== 'feed').k);
+  if (isWide() && !cfg.play) md.openTab(cfg.tabs.find((t) => t.k !== 'feed').k);
   return md;
 }
 

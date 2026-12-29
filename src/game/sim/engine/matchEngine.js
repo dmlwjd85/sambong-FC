@@ -50,13 +50,14 @@ const emptyTeamStat = () => ({ poss: 0, pass: 0, passOk: 0, shot: 0, on: 0, xg: 
 
 export class FutsalMatch {
   /**
-   * opts: { A:{ players:[5], bench:[], home:{id:{nx,ny}}, tactic, mentality, human, autoSub }, B:{...}, stat:(p,k)=>1~99, fit:(p,pos)=>ovr, seed }
+   * opts: { A:{ players:[5], bench:[], home:{id:{nx,ny}}, tactic, mentality, human, autoSub }, B:{...}, stat:(p,k)=>1~99, fit:(p,pos)=>ovr, seed, halfS }
    */
   constructor(opts) {
     this.rng = mulberry(opts.seed ?? (Math.random() * 1e9));
     this.stat = opts.stat;
     this.fit = opts.fit || (() => 60);
-    this.t = 0; this.half = 0; this.halfT = 0;
+    this.t = 0; this.half = 0; this.halfT = 0; this.dt = DT;
+    this.halfS = opts.halfS || HALF_S; this.clk = 1200 / this.halfS; this.pace = HALF_S / this.halfS; // 짧은 경기는 시계와 체력이 그만큼 빨리 가요
     this.over = false; this.phase = 'dead';
     this.events = [];
     this.teams = {};
@@ -128,20 +129,20 @@ export class FutsalMatch {
 
   rate(id, d) { const s = this.ps(id); if (s) s.rate = clamp(s.rate + d, 4.5, 10); }
 
-  emit(type, o = {}) { const e = { t: this.t, half: this.half, clock: Math.min(1200, Math.round(this.halfT * CLOCK)), type, sa: this.stats.A.goal, sb: this.stats.B.goal, ...o }; this.events.push(e); return e; }
+  emit(type, o = {}) { const e = { t: this.t, half: this.half, clock: Math.min(1200, Math.round(this.halfT * this.clk)), type, sa: this.stats.A.goal, sb: this.stats.B.goal, ...o }; this.events.push(e); return e; }
 
   gk(side) { return this.teams[side].list.find((a) => a.slot === 'gk'); }
 
   /* ───── 한 걸음 ───── */
   step(dt = DT) {
     if (this.over) return;
-    this.t += dt; this.halfT += dt;
+    this.dt = dt; this.t += dt; this.halfT += dt;
     const b = this.ball;
     ['A', 'B'].forEach((s) => {
       const T = this.teams[s];
       T.shoutCd = Math.max(0, T.shoutCd - dt);
       T.list.forEach((a) => { a.think -= dt; a.stun = Math.max(0, a.stun - dt); a.tackCd -= dt; a.offT -= dt; a.react = Math.max(0, a.react - dt); a.lag = Math.max(0, (a.lag || 0) - dt); this.ps(a.id).sec += dt; });
-      T.bench.forEach((p) => { T.benchStam[p.id] = Math.min(100, (T.benchStam[p.id] ?? 100) + dt * 0.32); });
+      T.bench.forEach((p) => { T.benchStam[p.id] = Math.min(100, (T.benchStam[p.id] ?? 100) + dt * 0.32 * this.pace); });
       T.coachT -= dt;
       if (T.coachT <= 0) { T.coachT = 12; this.coachAI(T); }
     });
@@ -151,7 +152,7 @@ export class FutsalMatch {
     this.moveAll(dt);
     if (this.phase === 'open' && b.owner) this.carryBall();
     this.trackMomentum(dt);
-    if (this.halfT >= HALF_S && this.phase !== 'shot') this.endHalf();
+    if (this.halfT >= this.halfS && this.phase !== 'shot') this.endHalf();
   }
 
   endHalf() {
@@ -193,10 +194,10 @@ export class FutsalMatch {
       const d = hyp(dx, dy);
       const pac = this.eff(a, 'pac');
       const own = b.owner === a.id;
-      const top = (3.7 + pac * 0.033) * (own ? 0.9 : 1) * (a.stun > 0 ? 0.25 : 1);
+      const top = (3.7 + pac * 0.033) * (own ? 0.9 : 1) * (a.stun > 0 ? 0.25 : 1) * (a.vK || 1); // vK·accK: 직접 조작·달려들 때의 빠르기
       const want = Math.min(top * clamp(a.urg, 0.25, 1) * (a.lag > 0 ? 0.35 : 1), d * 3.2);
       if (d > 0.02) { dx /= d; dy /= d; } else { dx = 0; dy = 0; }
-      const acc = (7 + pac * 0.05) * dt;
+      const acc = (7 + pac * 0.05) * dt * (a.accK || 1);
       let ax = dx * want - a.vx; let ay = dy * want - a.vy;
       const am = hyp(ax, ay);
       if (am > acc) { ax = (ax / am) * acc; ay = (ay / am) * acc; }
@@ -206,17 +207,18 @@ export class FutsalMatch {
       if (sp > 0.6) a.face = Math.atan2(a.vy, a.vx);
       const st = this.ps(a.id); st.dist += sp * dt;
       // 많이 뛸수록 지쳐요 (활동량·피지컬이 높으면 덜)
-      const drain = (0.05 + 0.016 * sp * sp) * (this.teams[a.side].tac.press === 'high' ? 1.45 : this.teams[a.side].tac.press === 'low' ? 0.9 : 1) * (1.45 - this.stat(a.p, 'wrk') / 180 - this.stat(a.p, 'phy') / 260) * dt * (a.slot === 'gk' ? 0.4 : 1);
+      const drain = (0.05 + 0.016 * sp * sp) * (this.teams[a.side].tac.press === 'high' ? 1.45 : this.teams[a.side].tac.press === 'low' ? 0.9 : 1) * (1.45 - this.stat(a.p, 'wrk') / 180 - this.stat(a.p, 'phy') / 260) * dt * this.pace * (a.slot === 'gk' ? 0.4 : 1);
       a.stam = Math.max(15, a.stam - drain);
     }
     // 몸끼리 겹치지 않게 (0.8m 안쪽만 밀어냄)
+    const pk = dt === DT ? 1 : dt / DT;
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const p = list[i]; const q = list[j];
         const dx = p.x - q.x; const dy = p.y - q.y; const d = hyp(dx, dy);
         const min = p.side === q.side ? 1.7 : 0.85;
         if (d > min || d < 1e-4) continue;
-        const push = ((min - d) / 2) * (p.side === q.side ? 0.35 : 0.6);
+        const push = ((min - d) / 2) * (p.side === q.side ? 0.35 : 0.6) * pk;
         p.x += (dx / d) * push; p.y += (dy / d) * push; q.x -= (dx / d) * push; q.y -= (dy / d) * push;
       }
     }
@@ -228,7 +230,8 @@ export class FutsalMatch {
     const b = this.ball;
     const f = o.face;
     const nx = o.x + Math.cos(f) * 0.55; const ny = o.y + Math.sin(f) * 0.55;
-    b.x += (nx - b.x) * 0.55; b.y += (ny - b.y) * 0.55; b.z = 0;
+    const e = this.dt === DT ? 0.55 : 1 - 0.45 ** (this.dt / DT);
+    b.x += (nx - b.x) * e; b.y += (ny - b.y) * e; b.z = 0;
     b.vx = o.vx; b.vy = o.vy;
     b.x = clamp(b.x, 0.1, FL - 0.1); b.y = clamp(b.y, 0.1, FW - 0.1);
   }
@@ -347,7 +350,7 @@ export class FutsalMatch {
       const d = hyp(b.x - a.x, b.y - a.y);
       if (d < reach && d < cd && a.seen !== this.kickSeq) { cand = a; cd = d; }
     }
-    b.kick += DT;
+    b.kick += this.dt;
     if (!cand) return;
     cand.seen = this.kickSeq;
     const mate = this.agent(b.from)?.side === cand.side;
@@ -424,15 +427,7 @@ export class FutsalMatch {
       this.ps(o.id).drib++;
       const r = this.rng();
       if (r < p) {
-        this.ps(d.id).tackle++; this.stats[d.side].tackle++; this.rate(d.id, 0.08); this.rate(o.id, -0.04); this.ps(o.id).lost++;
-        o.stun = 0.45;
-        if (this.rng() < (Math.abs(o.y - 10) > 6 ? 0.45 : 0.68)) { this.ball.from = o.id; this.turnover(d, o, 'tackle'); this.ball.owner = d.id; this.lastTouch = d.side; d.think = 0.35; d.holdT = 0; this.kickSeq++; } else {
-          // 공이 튕겨 나감
-          const b = this.ball; b.owner = null; b.from = d.id; b.to = null; b.kick = 0.1; this.kickSeq++;
-          const line = Math.abs(o.y - 10) > 6; const ang = line ? (o.y > 10 ? 1 : -1) * (Math.PI / 2 + (this.rng() - 0.5) * 1.3) : this.rng() * Math.PI * 2; b.vx = Math.cos(ang) * (4 + this.rng() * 4); b.vy = Math.sin(ang) * (4 + this.rng() * 4);
-          this.lastTouch = d.side;
-          if (this.teams[o.side].play) this.playFail(this.teams[o.side], d, 'tackle');
-        }
+        this.tackleWon(d, o);
         return;
       }
       const foulP = 0.1 + (this.teams[d.side].tac.press === 'high' ? 0.03 : 0) + (d.stam < 40 ? 0.04 : 0);
@@ -442,6 +437,19 @@ export class FutsalMatch {
       if (this.U(o.side, o.x) > 18 && this.rng() < 0.35) this.emit('dribble', { side: o.side, id: o.id, vs: d.id });
       o.think = Math.min(o.think, 0.15);
       return;
+    }
+  }
+
+  /** d가 o에게서 공을 뺏음 */
+  tackleWon(d, o) {
+    this.ps(d.id).tackle++; this.stats[d.side].tackle++; this.rate(d.id, 0.08); this.rate(o.id, -0.04); this.ps(o.id).lost++;
+    o.stun = 0.45;
+    if (this.rng() < (Math.abs(o.y - 10) > 6 ? 0.45 : 0.68)) { this.ball.from = o.id; this.turnover(d, o, 'tackle'); this.ball.owner = d.id; this.lastTouch = d.side; d.think = 0.35; d.holdT = 0; this.kickSeq++; } else {
+      // 공이 튕겨 나감
+      const b = this.ball; b.owner = null; b.from = d.id; b.to = null; b.kick = 0.1; this.kickSeq++;
+      const line = Math.abs(o.y - 10) > 6; const ang = line ? (o.y > 10 ? 1 : -1) * (Math.PI / 2 + (this.rng() - 0.5) * 1.3) : this.rng() * Math.PI * 2; b.vx = Math.cos(ang) * (4 + this.rng() * 4); b.vy = Math.sin(ang) * (4 + this.rng() * 4);
+      this.lastTouch = d.side;
+      if (this.teams[o.side].play) this.playFail(this.teams[o.side], d, 'tackle');
     }
   }
 
@@ -704,8 +712,8 @@ export class FutsalMatch {
   think(T, o) {
     const D = this.teams[this.other(T.side)];
     const u = this.U(T.side, o.x); const v = o.y;
-    o.holdT = (o.holdT || 0) + DT;
-    if (o.goShot > 0) o.goShot -= DT;
+    o.holdT = (o.holdT || 0) + this.dt;
+    if (o.goShot > 0) o.goShot -= this.dt;
     let nd = 99; D.list.forEach((d) => { if (d.stun <= 0.1) nd = Math.min(nd, hyp(d.x - o.x, d.y - o.y)); });
     const P = T.play; const step = this.curStep(T);
     // 몰고 가는 방향은 계속 고침
@@ -722,7 +730,7 @@ export class FutsalMatch {
     let shootU = xg * (1.12 + (this.eff(o, 'sho') - 65) / 160) * mAtk * (blocked ? 0.62 : 1);
     if (o.goShot > 0 || (step && step.type === 'shot' && P.roles[step.from] === o)) shootU *= 1.5;
     if (xg < 0.085 && !empty) shootU *= 0.25; // 먼 거리에서는 잘 안 참
-    const late = this.half === 1 && HALF_S - this.halfT < 6;
+    const late = this.half === 1 && this.halfS - this.halfT < 6;
     if (late && u > 22) shootU *= 1.8;
 
     // 패스 후보
@@ -861,8 +869,8 @@ export class FutsalMatch {
     S.shot++; st.shot++; S.xg += xg; st.xg += xg;
     if (xg > 0.3) S.big++;
     if (this.keyPass && this.t - this.keyPass.t < 4 && this.keyPass.id !== o.id) { this.ps(this.keyPass.id).key++; this.rate(this.keyPass.id, 0.06); }
-    let res; const r = this.rng();
-    if (r < pBlock) res = 'block';
+    let res; const fx = c.fixed; const r = fx ? 1 : this.rng(); // fixed: 직접 찬 슛은 겨눈 곳·세기로 이미 정해짐
+    if (fx) res = fx.res; else if (r < pBlock) res = 'block';
     else {
       const q = this.rng();
       if (q < pGoal) res = 'goal';
@@ -874,24 +882,24 @@ export class FutsalMatch {
       }
     }
     const gx = this.X(side, FL);
-    const far = this.rng() < 0.5 ? -1 : 1;
-    let ty = 10 + far * (0.35 + this.rng() * 0.95);
-    if (res === 'miss') ty = 10 + far * (1.8 + this.rng() * 2.2);
+    const far = fx ? Math.sign(fx.ty - 10) || 1 : this.rng() < 0.5 ? -1 : 1;
+    let ty = fx ? fx.ty : 10 + far * (0.35 + this.rng() * 0.95);
+    if (fx) { /* 그대로 */ } else if (res === 'miss') ty = 10 + far * (1.8 + this.rng() * 2.2);
     if (res === 'post') ty = 10 + far * GOAL_HALF_M;
-    let ex = gx; let ey = ty; let tz = res === 'miss' && this.rng() < 0.4 ? 2.6 : this.rng() * 1.5;
+    let ex = gx; let ey = ty; let tz = fx ? fx.tz : res === 'miss' && this.rng() < 0.4 ? 2.6 : this.rng() * 1.5;
     if (res === 'save') { ex = this.X(side, FL - 0.7); }
     if (res === 'block') {
       const bl = D.list.filter((d) => d.slot !== 'gk').sort((p, q) => hyp(p.x - o.x, p.y - o.y) - hyp(q.x - o.x, q.y - o.y))[0];
-      if (bl) { ex = bl.x; ey = bl.y; tz = 0.4; this.blocker = bl.id; }
+      const by = (fx && this.agent(fx.blocker)) || bl; if (by) { ex = by.x; ey = by.y; tz = 0.4; this.blocker = by.id; }
     }
     const dist = hyp(ex - this.ball.x, ey - this.ball.y);
-    const speed = 15 + this.eff(o, 'sho') * 0.09;
+    const speed = fx ? fx.speed : 15 + this.eff(o, 'sho') * 0.09;
     const dur = Math.max(0.18, dist / speed);
     if (T.play && this.stats.plays[T.play.key]) { this.lastPlay = { key: T.play.key, side }; this.stats.plays[T.play.key][side].s++; }
     else this.lastPlay = null;
     const assist = this.passer && this.passer.side === side && this.passer.id !== o.id && this.t - this.passer.t < 6 && kind === 'open' ? this.passer.id : null;
-    this.shotFx = { id: o.id, side, res, sx: this.ball.x, sy: this.ball.y, ex, ey, tz, t: 0, dur, xg, kind, assist, gk: gk && gk.id, u, v, empty: !!c.empty };
-    this.emit('shot', { side, id: o.id, xg, u, v, kind, empty: !!c.empty, key: xg > 0.14 || res === 'goal' || res === 'save' || res === 'post' ? 1 : 0.3 });
+    this.shotFx = { id: o.id, side, res, sx: this.ball.x, sy: this.ball.y, ex, ey, tz, t: 0, dur, xg, kind, assist, gk: gk && gk.id, u, v, empty: !!c.empty, high: tz };
+    this.emit('shot', { side, id: o.id, xg, u, v, kind, empty: !!c.empty, how: c.how, dur, res, key: xg > 0.14 || res === 'goal' || res === 'save' || res === 'post' ? 1 : 0.3 });
     this.release(o, 0, 0, 0, null);
     o.stun = 0.35;
     this.phase = 'shot';
@@ -915,14 +923,14 @@ export class FutsalMatch {
     const S = this.stats[side]; const b = this.ball;
     this.shotFx = null; this.phase = 'open';
     b.owner = null; b.to = null; b.from = s.id; b.kick = 0;
-    this.stats.shots.push({ side, u: s.u, v: s.v, xg: s.xg, res: s.res, id: s.id, clock: Math.round(this.halfT * CLOCK), half: this.half, kind: s.kind });
+    this.stats.shots.push({ side, u: s.u, v: s.v, xg: s.xg, res: s.res, id: s.id, clock: Math.round(this.halfT * this.clk), half: this.half, kind: s.kind });
     if (s.res === 'goal') {
       S.goal++; S.on++; const st = this.ps(s.id); st.goal++; st.on++; this.rate(s.id, 0.95);
       if (s.assist) { this.ps(s.assist).assist++; this.rate(s.assist, 0.5); }
       if (gk) { this.ps(gk.id).conc++; this.rate(gk.id, -0.16); }
       this.teams[dSide].list.forEach((a) => { if (a.slot !== 'gk') this.rate(a.id, -0.05); });
       if (this.lastPlay) this.stats.plays[this.lastPlay.key][side].g++;
-      this.stats.timeline.push({ side, id: s.id, assist: s.assist, half: this.half, clock: Math.round(this.halfT * CLOCK), kind: s.kind, sa: this.stats.A.goal, sb: this.stats.B.goal });
+      this.stats.timeline.push({ side, id: s.id, assist: s.assist, half: this.half, clock: Math.round(this.halfT * this.clk), kind: s.kind, sa: this.stats.A.goal, sb: this.stats.B.goal });
       this.bumpMorale(side, 0.25); this.bumpMorale(dSide, -0.2);
       this.emit('goal', { side, id: s.id, assist: s.assist, gk: s.gk, xg: s.xg, kind: s.kind, empty: s.empty, play: this.lastPlay ? this.lastPlay.key : null, key: 1 });
       this.momAcc += side === 'A' ? 1.2 : -1.2;
@@ -966,7 +974,7 @@ export class FutsalMatch {
   /* ───── 멈춘 공 ───── */
   setKickoff(side, isStart) {
     this.ball.owner = null; this.ball.vx = 0; this.ball.vy = 0; this.ball.z = 0; this.ball.vz = 0;
-    this.deadBall({ kind: 'kickoff', side, x: 20, y: 10, wait: isStart ? 1.6 : 3.2, start: isStart });
+    this.deadBall({ kind: 'kickoff', side, x: 20, y: 10, wait: isStart ? 1.6 : 4.8, start: isStart, party: isStart ? 0 : 2.4 });
   }
 
   deadBall(d) {
@@ -996,7 +1004,8 @@ export class FutsalMatch {
     let taker = this.agent(d.taker);
     if (!taker) { taker = T.list.find((a) => a.slot !== 'gk') || T.list[0]; d.taker = taker.id; }
     if (d.kind === 'kickoff') {
-      const k = clamp(d.t / Math.max(0.4, d.wait - 0.8), 0, 1); b.x = d.bx + (20 - d.bx) * k; b.y = d.by + (10 - d.by) * k;
+      if (d.party && d.t < d.party) { this.celebrate(D, T); return; }
+      const k = clamp((d.t - (d.party || 0)) / Math.max(0.4, d.wait - (d.party || 0) - 0.8), 0, 1); b.x = d.bx + (20 - d.bx) * k; b.y = d.by + (10 - d.by) * k;
       [T, D].forEach((X) => X.list.forEach((a) => { a.tx = this.X(a.side, Math.min(a.hu, a.slot === 'pivo' ? 17 : 18.5)); a.ty = a.hv; a.urg = 0.8; }));
       taker.tx = 20 - T.dir * 0.4; taker.ty = 10;
       const mate = T.list.find((a) => a.slot === 'fixo'); if (mate) { mate.tx = this.X(side, 14); mate.ty = 8; }
@@ -1026,6 +1035,17 @@ export class FutsalMatch {
     if (d.t < d.wait) return;
     if (hyp(taker.x - b.x, taker.y - b.y) > 1.6 && d.t < d.wait + 2) return;
     this.restart(T, D, taker, d);
+  }
+
+  /** 골을 넣은 팀 W: 넣은 선수는 구석으로, 동료들은 그 곁으로. 먹은 팀 L은 그 자리에서 아쉬워함 */
+  celebrate(W, L) {
+    const g = this.stats.timeline[this.stats.timeline.length - 1]; const star = g && W.list.find((a) => a.id === g.id); const v = star && star.y < 10 ? 3.4 : 16.6;
+    W.list.forEach((a, i) => {
+      if (a.slot === 'gk') { a.tx = a.x; a.ty = a.y; a.urg = 0.3; return; }
+      if (a === star) { a.tx = this.X(W.side, 35.6); a.ty = v; a.urg = 0.95; return; }
+      const s = star || a; const ang = i * 1.9; const dx = a.x - s.x; const dy = a.y - s.y; const dd = hyp(dx, dy) || 1; const near = dd < 3; a.tx = near ? a.x : s.x + (dx / dd) * 2 + Math.cos(ang) * 0.6; a.ty = near ? a.y : clamp(s.y + (dy / dd) * 2 + Math.sin(ang) * 0.6, 0.8, 19.2); a.urg = near ? 0.25 : 0.85;
+    });
+    L.list.forEach((a, i) => { if (a.slot === 'gk') { a.tx = a.x; a.ty = a.y; a.urg = 0.2; return; } a.tx = this.X(L.side, 12 + (i % 3) * 2.4); a.ty = clamp((v < 10 ? 13 : 7) + ((i * 5) % 7) - 3, 1.5, 18.5); a.urg = 0.36; }); // 자리를 비켜 주며 터덜터덜
   }
 
   restart(T, D, taker, d) {
@@ -1110,7 +1130,7 @@ export class FutsalMatch {
   powerplayCheck() {
     ['A', 'B'].forEach((s) => {
       const T = this.teams[s]; const diff = this.stats[s].goal - this.stats[this.other(s)].goal;
-      const left = HALF_S - this.halfT;
+      const left = (this.halfS - this.halfT) * this.pace;
       const want = T.ppMode === 'on' ? true : T.ppMode === 'off' ? false : this.half === 1 && left < 45 && diff < 0 && diff >= -2;
       if (want && !T.pp) { T.pp = true; this.emit('powerplay', { side: s, on: true }); } else if (!want && T.pp) { T.pp = false; this.emit('powerplay', { side: s, on: false }); }
     });
@@ -1121,7 +1141,7 @@ export class FutsalMatch {
   coachAI(T) {
     if (T.human || this.t < 30) return;
     const me = this.stats[T.side]; const op = this.stats[this.other(T.side)];
-    const diff = me.goal - op.goal; const left = this.half === 0 ? HALF_S * 2 - this.halfT : HALF_S - this.halfT;
+    const diff = me.goal - op.goal; const left = (this.half === 0 ? this.halfS * 2 - this.halfT : this.halfS - this.halfT) * this.pace;
     let ment = 'balanced'; let press = T.base ? T.base.press : (T.base = { ...T.tac }).press;
     if (diff < 0 && left < 150) { ment = 'attack'; press = 'high'; } else if (diff >= 2 || (diff === 1 && left < 60)) { ment = 'defend'; press = 'low'; } else if (diff < 0 && me.xg < op.xg * 0.6) press = 'high';
     if (ment !== T.ment || press !== T.tac.press) {
@@ -1176,17 +1196,17 @@ export class FutsalMatch {
   trackMomentum(dt) {
     const b = this.ball;
     const own = b.owner ? this.agent(b.owner)?.side : null;
-    if (own) { const u = this.U(own, b.x); this.momAcc += (own === 'A' ? 1 : -1) * Math.max(0, u - 16) * 0.004 * dt * 10; }
+    if (own) { const u = this.U(own, b.x); this.momAcc += (own === 'A' ? 1 : -1) * Math.max(0, u - 16) * 0.004 * dt * 10 * this.pace; }
     this.momT += dt;
-    if (this.momT >= 12) { this.stats.mom.push(clamp(this.momAcc, -2.4, 2.4)); this.momAcc *= 0.25; this.momT = 0; }
+    if (this.momT >= 12 / this.pace) { this.stats.mom.push(clamp(this.momAcc, -2.4, 2.4)); this.momAcc *= 0.25; this.momT = 0; }
   }
 
   /* ───── 화면용 한 순간 ───── */
   frame() {
     const list = this.all();
     return {
-      t: this.t, half: this.half, clock: Math.min(1200, this.halfT * CLOCK), phase: this.phase,
-      dead: this.dead ? { kind: this.dead.kind, x: this.dead.x, y: this.dead.y } : null,
+      t: this.t, half: this.half, clock: Math.min(1200, this.halfT * this.clk), phase: this.phase,
+      dead: this.dead ? { kind: this.dead.kind, x: this.dead.x, y: this.dead.y, side: this.dead.side } : null,
       ps: list.map((a) => ({ id: a.id, p: a.p, side: a.side, slot: a.slot, x: a.x, y: a.y, f: a.face, sp: hyp(a.vx, a.vy), st: a.stam, stun: a.stun, kick: this.t - (a.kicked ?? -9) < 0.25, dive: a.dive && this.t - a.dive < 0.7 ? 1 : 0 })),
       b: { x: this.ball.x, y: this.ball.y, z: this.ball.z, o: this.ball.owner },
       pp: { A: this.teams.A.pp, B: this.teams.B.pp },

@@ -39,13 +39,18 @@ export const setViewMode = (v) => save('sfc_sim_view', v);
 export const getCoachSide = () => { const v = load('sfc_sim_coach', 'A'); return ['A', 'B', 'both', 'none'].includes(v) ? v : 'A'; };
 export const setCoachSide = (v) => save('sfc_sim_coach', v);
 
-/** 두 칸(홈·원정)의 지금 명단으로 엔진 준비 */
-export function buildMatch({ human = {}, seed } = {}) {
-  const LA = getSimLineup('A'); const LB = getSimLineup('B');
+/** 두 칸(홈·원정)의 지금 명단으로 엔진 준비. make: 다른 엔진(직접 뛰기)으로 만들 때, force: { side, id } 꼭 먼저 뛰게 할 선수 */
+export function buildMatch({ human = {}, seed, make, force } = {}) {
+  const LA = getSimLineup('A'); const LB = getSimLineup('B'); if (force) putIn(force.side === 'B' ? LB : LA, force.id);
   const a = padSimRosterWithBots(LA.starters, 'A').roster; const b = padSimRosterWithBots(LB.starters, 'B').roster;
   ensureSimFieldPositions(a, b);
   const side = (s, players, bench) => ({ players, bench: bench.map((p) => ({ ...p, natPos: p.natPos || p.pos || '미정' })), home: window.simFieldPositions[s], tactic: getTactic(simSlotTeam(s)), mentality: window.simMentality?.[simSlotTeam(s)] || 'balanced', human: !!human[s], autoSub: true });
-  return new FutsalMatch({ A: side('A', a, LA.bench), B: side('B', b, LB.bench), stat: simStat, fit: (p, pos) => fitOVR(p, pos), seed: seed ?? Math.floor(Math.random() * 1e9) });
+  const opts = { A: side('A', a, LA.bench), B: side('B', b, LB.bench), stat: simStat, fit: (p, pos) => fitOVR(p, pos), seed: seed ?? Math.floor(Math.random() * 1e9) }; return make ? make(opts) : new FutsalMatch(opts);
+}
+/** 교체 명단에 있는 선수를 먼저 뛰는 다섯 명에 넣기: 원래 자리가 같은 선수, 없으면 그 자리에 가장 안 맞는 선수와 바꿈 */
+function putIn(L, id) {
+  if (L.starters.some((p) => p.id === id)) return; const i = L.bench.findIndex((p) => p.id === id); if (i < 0) return; const p = L.bench[i]; const want = p.natPos || p.pos; const out = L.starters.filter((x) => x.pos !== 'Goleiro' || want === 'Goleiro').sort((x, y) => (y.pos === want) - (x.pos === want) || fitOVR(x, x.pos) - fitOVR(y, y.pos))[0]; if (!out) return;
+  const k = L.starters.indexOf(out); L.starters[k] = { ...p, natPos: want || '미정', pos: out.pos }; L.bench[i] = { ...out, pos: out.natPos || out.pos };
 }
 
 /** 화면 없이 결과만 (리그의 다른 경기) */
@@ -59,7 +64,7 @@ let running = null;
 
 /** opts.league: { label, onEnd(snap), home, away } */
 window.runSimMatch = async (opts = {}) => {
-  if (running) return;
+  if (running || window.__play) return; // 직접 뛰는 중이면 겹쳐 열지 않아요
   if (window.playerState.isGuest) { window.customAlert('둘러보기는 경기를 돌릴 수 없어요. 내 이름으로 들어와 주세요.'); return; }
   if (countSimTeam('A') < 1 || countSimTeam('B') < 1) {
     window.customAlert(window.playerState.isGM ? '두 팀에 각각 한 명 이상 넣어 주세요. 분류표에서 옮기거나 팀 짜기를 쓰면 돼요.' : '아직 팀이 정해지지 않았어요. 감독님이 나눠 주면 경기를 볼 수 있어요.');

@@ -12,7 +12,7 @@ export function paintFutsalFloor(scene, a) {
   const mU = (port ? L / r.h : L / r.w) * a; const mV = (port ? W / r.w : W / r.h) * a; const lu = mU * 0.95; const lv = mV * 0.95; const m = Math.max(mU, mV); // 한 칸이 몇 m인가
   const near = (v, at, w) => Math.abs(v - at) < w;
   for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-    const px = (x + 0.5) * a; const py = (y + 0.5) * a; const u = port ? (1 - (py - r.y0) / r.h) * L : ((px - r.x0) / r.w) * L; const v = port ? ((px - r.x0) / r.w) * W : ((py - r.y0) / r.h) * W; let col;
+    const px = (x + 0.5) * a; const py = (y + 0.5) * a; let u = port ? (1 - (py - r.y0) / r.h) * L : ((px - r.x0) / r.w) * L; let v = port ? ((px - r.x0) / r.w) * W : ((py - r.y0) / r.h) * W; if (scene.flip) { u = L - u; v = W - v; } let col;
     const b = bayer(x, y) - 0.5; const inside = u > 0 && u < L && v > 0 && v < W;
     if (inside) {
       // 조명 네 줄이 비친 빛 + 가장자리 어둠
@@ -34,15 +34,16 @@ export function paintFutsalFloor(scene, a) {
 
 /** 골대. part: 'back' 뒤쪽(선수 앞에 그려 둠), 'front' 앞쪽. shake: 0~1 골 순간 */
 export function drawGoal(ctx, scene, end, part, s, shake) {
-  const D = scene.dpr; const P = (u, v) => { const [x, y] = scene.toScreen(u / L, v / W); return [Math.round(x * D), Math.round(y * D)]; }; const H = 34 * s; const deep = 13 * s; const w = 2 * s; const kit = scene.kits[end === 0 ? 'A' : 'B'].hex;
+  const far = (end === 1) !== !!scene.flip; // 화면 위쪽(가로는 오른쪽) 골대인가
+  const D = scene.dpr; const P = (u, v) => { const [x, y] = scene.toScreen(u / L, v / W); return [Math.round(x * D), Math.round(y * D)]; }; const lo2 = scene.flip ? 11.5 : 8.5; const hi2 = scene.flip ? 8.5 : 11.5; const H = 34 * s; const deep = 13 * s; const w = 2 * s; const kit = scene.kits[end === 0 ? 'A' : 'B'].hex;
   const net = shake > 0 ? `rgba(253,224,71,${0.35 + shake * 0.5})` : 'rgba(226,236,248,0.42)'; const jig = shake > 0 ? Math.round(Math.sin(shake * 40) * 2 * shake) * s : 0; const bar = (x, y, ww, h, c1 = '#f8fafc', c2 = '#94a3b8') => { ctx.fillStyle = '#1b1626'; ctx.fillRect(x - s, y - s, ww + 2 * s, h + 2 * s); ctx.fillStyle = c1; ctx.fillRect(x, y, ww, h); ctx.fillStyle = c2; if (ww < h) ctx.fillRect(x + ww - s, y, s, h); else ctx.fillRect(x, y + h - s, ww, s); };
   const mesh = (x0, y0, x1, y1) => { ctx.fillStyle = net; for (let x = x0; x <= x1; x += 4 * s) ctx.fillRect(x, y0, s, y1 - y0); for (let y = y0; y <= y1; y += 4 * s) ctx.fillRect(x0, y, x1 - x0, s); };
   if (scene.orient === 'portrait') {
-    const [x0, y] = P(end === 0 ? 0 : L, 8.5); const [x1] = P(end === 0 ? 0 : L, 11.5);
-    if (end === 1) { if (part !== 'back') return; ctx.fillStyle = 'rgba(8,16,30,0.45)'; ctx.fillRect(x0, y - H, x1 - x0, H); mesh(x0 + 2 * s, y - H + 3 * s + jig, x1 - s, y - deep * 0.4 + jig); bar(x0 - w, y - H, w, H); bar(x1, y - H, w, H); bar(x0 - w, y - H - w, x1 - x0 + 2 * w, w); ctx.fillStyle = kit; ctx.fillRect(x0 - w, y - 3 * s, w, 3 * s); ctx.fillRect(x1, y - 3 * s, w, 3 * s); return; }
+    const [x0, y] = P(end === 0 ? 0 : L, lo2); const [x1] = P(end === 0 ? 0 : L, hi2);
+    if (far) { if (part !== 'back') return; ctx.fillStyle = 'rgba(8,16,30,0.45)'; ctx.fillRect(x0, y - H, x1 - x0, H); mesh(x0 + 2 * s, y - H + 3 * s + jig, x1 - s, y - deep * 0.4 + jig); bar(x0 - w, y - H, w, H); bar(x1, y - H, w, H); bar(x0 - w, y - H - w, x1 - x0 + 2 * w, w); ctx.fillStyle = kit; ctx.fillRect(x0 - w, y - 3 * s, w, 3 * s); ctx.fillRect(x1, y - 3 * s, w, 3 * s); return; }
     if (part !== 'front') return; mesh(x0, y - H + deep + jig, x1, y + deep + jig); ctx.fillStyle = '#cbd5e1'; ctx.fillRect(x0 - w, y + deep, x1 - x0 + 2 * w, s); [x0 - w, x1 + w - s].forEach((x) => { ctx.fillStyle = 'rgba(203,213,225,0.8)'; for (let i = 0; i <= 13; i++) { ctx.fillRect(x, y - H + i * s, s, s); ctx.fillRect(x, y + i * s, s, s); } }); bar(x0 - w, y - H, w, H); bar(x1, y - H, w, H); bar(x0 - w, y - H - w, x1 - x0 + 2 * w, w); ctx.fillStyle = kit; ctx.fillRect(x0 - w, y - 3 * s, w, 3 * s); ctx.fillRect(x1, y - 3 * s, w, 3 * s); return;
   }
-  const sg = end === 0 ? -1 : 1; const [x, yF] = P(end === 0 ? 0 : L, 8.5); const [, yN] = P(end === 0 ? 0 : L, 11.5); const xb = x + sg * deep; const lo = Math.min(x, xb); const hi = Math.max(x, xb);
+  const sg = far ? 1 : -1; const [x, yF] = P(end === 0 ? 0 : L, lo2); const [, yN] = P(end === 0 ? 0 : L, hi2); const xb = x + sg * deep; const lo = Math.min(x, xb); const hi = Math.max(x, xb);
   if (part === 'back') { ctx.fillStyle = 'rgba(8,16,30,0.35)'; ctx.fillRect(lo, yF - H * 0.7, hi - lo, yN - yF + H * 0.7); mesh(lo + jig, yF - H + 4 * s, hi + jig, yF); mesh(Math.min(xb, xb - sg * s) + jig, yF - H * 0.75, Math.max(xb, xb - sg * s) + jig, yN); bar(sg < 0 ? x - w : x, yF - H, w, H); return; }
   mesh(lo + jig, yN - H + 4 * s, hi + jig, yN); ctx.fillStyle = net; for (let y = yF - H; y <= yN - H; y += 4 * s) ctx.fillRect(lo, y, hi - lo, s); bar(sg < 0 ? x - w : x, yF - H, w, yN - yF, '#f8fafc', '#94a3b8'); bar(sg < 0 ? x - w : x, yN - H, w, H); ctx.fillStyle = kit; ctx.fillRect(sg < 0 ? x - w : x, yN - 3 * s, w, 3 * s);
 }

@@ -18,7 +18,14 @@ export function body(o) {
   const u = norm([S(tilt), C(tilt) * C(lean), S(lean)]); const s0 = [C(tw), 0, -S(tw)]; const d = s0[0] * u[0] + s0[2] * u[2]; const s = norm(add(s0, u, -d)); const f = norm([s[1] * u[2] - s[2] * u[1], s[2] * u[0] - s[0] * u[2], s[0] * u[1] - s[1] * u[0]]);
   const hs = norm([C(hp), S(tilt) * -0.4, -S(hp)]); const pel = [o.x || 0, o.y ?? 17.6, o.z || 0]; const sh = (k) => add(add(pel, u, 10.1), s, k * 4.7); const hand = (k, h) => add(add(add(sh(k), s, k * h[0]), u, h[1]), f, h[2]);
   const hl = lean * 0.45; const ht = tilt * (o.headTilt ?? 0.5); const hu = norm([S(ht), C(ht) * C(hl), S(hl)]);
-  return { pel, u, s, f, sf: f, hs, hf: norm([S(hp), 0, C(hp)]), hu, lh: hand(1, o.lh || [1.5, -9, 1]), rh: hand(-1, o.rh || [1.5, -9, 1]), lf: o.lf || [3, 2.6, 0], rf: o.rf || [-3, 2.6, 0], lp: o.lp || 0, rp: o.rp || 0, ld: o.ld, rd: o.rd, lk: o.lk, rk: o.rk, le: o.le, re: o.re, headYaw: o.headYaw || 0, headPitch: o.headPitch || 0, headF: o.headF, mood: o.mood, hair: o.hair || [0, 0, 0], racket: o.racket };
+  return { pel, u, s, f, sf: f, hs, hf: norm([S(hp), 0, C(hp)]), hu, lh: hand(1, o.lh || [1.5, -9, 1]), rh: hand(-1, o.rh || [1.5, -9, 1]), lf: o.lf || [3, 2.6, 0], rf: o.rf || [-3, 2.6, 0], lp: o.lp || 0, rp: o.rp || 0, ld: o.ld, rd: o.rd, lk: o.lk, rk: o.rk, le: o.le, re: o.re, headYaw: o.headYaw || 0, headPitch: o.headPitch || 0, headF: o.headF, mood: o.mood, hair: o.hair || [0, 0, 0], racket: o.racket, lr: o.lr, rr: o.rr };
+}
+
+const flip = (v) => (v ? [-v[0], v[1], v[2]] : v);
+/** 좌우 뒤집기: 왼손은 오른손 자리로, 어깨 축은 다시 왼쪽을 보게 */
+export function mirror(J) {
+  const n = (v) => (v ? [v[0], -v[1], -v[2]] : v);
+  return { ...J, pel: flip(J.pel), u: flip(J.u), f: flip(J.f), sf: flip(J.sf), hf: flip(J.hf), hu: flip(J.hu), s: n(J.s), hs: n(J.hs), lh: flip(J.rh), rh: flip(J.lh), lf: flip(J.rf), rf: flip(J.lf), lp: J.rp, rp: J.lp, ld: flip(J.rd), rd: flip(J.ld), lk: flip(J.rk), rk: flip(J.lk), le: flip(J.re), re: flip(J.le), lr: J.rr, rr: J.lr, headYaw: -J.headYaw, headF: flip(J.headF), hair: flip(J.hair), racket: J.racket && { hand: J.racket.hand === 'r' ? 'l' : 'r', dir: flip(J.racket.dir), face: flip(J.racket.face) } };
 }
 
 /* ───── 달리기: 발은 땅을 딛고 뒤로 밀고, 뒤꿈치를 차올려 앞으로 ───── */
@@ -27,7 +34,7 @@ function legCycle(p, st, lift, back = 1) {
   p = ((p % 1) + 1) % 1; if (p < 0.42) { const k = p / 0.42; return { z: lerp(st, -st * 1.05, k), y: 2.6 + (k > 0.72 ? (k - 0.72) * 5.5 : 0), p: k < 0.18 ? 0.35 * (1 - k / 0.18) : k > 0.6 ? -(k - 0.6) * 1.9 : 0 }; }
   const k = (p - 0.42) / 0.58; return { z: track([[0, -st * 1.05], [0.28, -st * 1.15], [0.62, st * 0.35], [1, st]], k), y: 2.6 + track([[0, 1.5], [0.3, lift * back], [0.62, lift * 0.62], [0.86, lift * 0.3], [1, 0]], k), p: track([[0, -0.8], [0.35, -1.15], [0.65, -0.3], [1, 0.35]], k) };
 }
-function run(t, { st = 7.5, lift = 8, lean = 0.24, arm = 6, bob = 1.1, y = 17.3, mood = 'fight', armUp = 0, ...rest } = {}) {
+export function run(t, { st = 7.5, lift = 8, lean = 0.24, arm = 6, bob = 1.1, y = 17.3, mood = 'fight', armUp = 0, ...rest } = {}) {
   const L = legCycle(t, st, lift); const R = legCycle(t + 0.5, st, lift); const a = C(t * T2); // 왼발이 앞일 때 +
   const up = Math.abs(S((t - 0.08) * T2)); const o = {
     y: y + bob * (up * 2 - 1), lean, twist: -a * 0.36, hip: a * 0.22, tilt: S(t * T2) * 0.05, lf: [2.4, L.y, L.z], rf: [-2.4, R.y, R.z], lp: L.p, rp: R.p,
@@ -70,7 +77,7 @@ export const ANIM = {
   gkHold: { n: 6, dur: 1.4, loop: true, pose: (t) => { const b = S(t * T2); return body({ y: 17 + b * 0.3, lean: 0.08, lf: [3.4, 2.6, 0.3], rf: [-3.4, 2.6, -0.3], lh: [-2.4, -5.2 + b * 0.3, 5], rh: [-2.4, -5.2 + b * 0.3, 5] }); } },
   gkThrow: { n: 9, dur: 0.6, hit: 0.5, pose: (t) => body({ y: track([[0, 16.6], [0.3, 14.6], [0.55, 15], [1, 17]], t), z: track([[0, 0], [0.3, -2], [0.6, 2], [1, 0]], t), lean: track([[0, 0.1], [0.3, 0.05], [0.55, 0.6], [1, 0.1]], t), twist: track([[0, 0], [0.3, 0.8], [0.55, -0.6], [1, 0]], t), lf: track([[0, [3, 2.6, 0]], [0.35, [3, 2.6, 6]], [1, [3.4, 2.6, 0]]], t), rf: track([[0, [-3, 2.6, 0]], [0.55, [-3, 3.6, -6]], [1, [-3.4, 2.6, 0]]], t), rh: track([[0, [-1, -5, 5]], [0.3, [4, -5, -8]], [0.5, [1, -8, 6]], [0.7, [0, -2, 9.5]], [1, [3, -7, 2]]], t), lh: track([[0, [-1, -5, 5]], [0.3, [5, -2, 6]], [0.6, [5, -4, -2]], [1, [3, -7, 2]]], t), mood: 'fight' }) },
   /* 기쁨과 아쉬움 */
-  cheer: { n: 12, dur: 0.9, loop: true, pose: (t) => { const j = Math.max(0, S((t - 0.18) * PI / 0.64)); const inAir = t > 0.18 && t < 0.82; const h = inAir ? j * 9 : 0; const c = inAir ? 0 : 1; return body({ y: 17 + h - c * 3.2, lean: inAir ? -0.14 : 0.2, lf: [3.6, 2.6 + h * 0.8 + (inAir ? 2 : 0), inAir ? -3 * j : 0], rf: [-3.6, 2.6 + h * 0.8 + (inAir ? 4 : 0), inAir ? 3 * j : 0], lp: inAir ? -0.7 : 0, rp: inAir ? -0.5 : 0, lh: track([[0, [4, -4, 2]], [0.2, [3, -6, -2]], [0.42, [3.4, 9.8, 2]], [0.8, [3.4, 8, 2]], [1, [4, -4, 2]]], t), rh: track([[0, [4, -4, 2]], [0.2, [3, -6, -2]], [0.42, [2, 10.8, 2]], [0.8, [3.4, 8, 2]], [1, [4, -4, 2]]], t), mood: 'joy', hair: [0, inAir ? (t < 0.5 ? -4 : 4) : -2, -1] }); } },
+  cheer: { n: 12, dur: 0.9, loop: true, pose: (t) => { const j = Math.max(0, S((t - 0.18) * PI / 0.64)); const inAir = t > 0.18 && t < 0.82; const h = inAir ? j * 9 : 0; const c = inAir ? 0 : 1; return body({ y: 17 + h - c * 3.2, lean: inAir ? -0.14 : 0.2, lf: [3.6, 2.6 + h * 0.8 + (inAir ? 2 : 0), inAir ? -3 * j : 0], rf: [-3.6, 2.6 + h * 0.8 + (inAir ? 4 : 0), inAir ? 3 * j : 0], lp: inAir ? -0.7 : 0, rp: inAir ? -0.5 : 0, lh: track([[0, [4, -4, 2]], [0.2, [3, -6, -2]], [0.42, [6.4, 12.6, 2]], [0.8, [6.8, 10.4, 2]], [1, [4, -4, 2]]], t), rh: track([[0, [4, -4, 2]], [0.2, [3, -6, -2]], [0.42, [5.6, 13.4, 2]], [0.8, [6.8, 10.4, 2]], [1, [4, -4, 2]]], t), lr: 1.25, rr: 1.25, mood: 'joy', hair: [0, inAir ? (t < 0.5 ? -4 : 4) : -2, -1] }); } },
   /** 두 팔 벌려 달리기 */
   cheerRun: { n: 10, loop: true, stride: 32, pose: (t) => { const o = run(t, { st: 7.6, lift: 8, lean: 0.12, y: 17.4, mood: 'joy' }); const b = S(t * T2); o.lh = [10.4, 2.4 + b * 2, -0.5]; o.rh = [10.4, 2.4 - b * 2, -0.5]; o.tilt = b * 0.13; o.twist = 0; return body(o); } },
   sad: { n: 6, dur: 1.6, loop: true, pose: (t) => { const b = S(t * T2) * 0.3; return body({ y: 15.6 + b, z: -1.4, lean: 0.62, lf: [3.8, 2.6, 0], rf: [-3.8, 2.6, 0], lh: [0.4, -9.4 - b, 4.6], rh: [0.4, -9.4 - b, 4.6], headPitch: 0.3, mood: 'sad', le: [1, 0.2, -0.4], re: [-1, 0.2, -0.4] }); } },
