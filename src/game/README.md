@@ -22,8 +22,8 @@
 | `records.js` | 기록실: 전체 능력치표, 리더보드, 비교, 업적 |
 | `sim/engine/matchEngine.js` | 풋살 매치 엔진(화면 없음): 열 명이 0.1초마다 스스로 판단. 패스·드리블·슛·선방·파울·킥인·코너·프리킥·PK·파워플레이·교체·체력·사기. 같은 씨앗이면 같은 경기 (테스트: `matchEngine.test.js`) |
 | `sim/playbook.js` | 공격 패턴(에이트·파랄렐라·피보 등)과 수비 노트, 조사(josa) 고르기 |
-| `sim/match.js` | 모의경기 진행(`runSimMatch`): 엔진을 조금 앞서 돌리며 화면에 맞춰 보여 줌. 보기 방식(전체/주요 장면/빠르게/결과), 작전·교체·외치기·하프타임 대화, 만화 한 컷 |
-| `sim/playMatch.js` | **직접 뛰기** 진행(`startPlay`): 안내·미션·단추 이름·코치 말·골 다시 보기·하프타임·결과. 결과는 저장하지 않음 |
+| `sim/match.js` | **관전 모드** 진행(`runSimMatch`): 엔진을 조금 앞서 돌리며 화면에 맞춰 보여 줌. 보기 방식(전체/주요 장면/빠르게/결과), 작전·교체·외치기·하프타임 대화, 만화 한 컷 |
+| `sim/playMatch.js` | **플레이 모드**(직접 뛰기) 진행(`startPlay`): 안내·미션·단추 이름·코치 말·골 다시 보기·하프타임·결과. 결과는 저장하지 않음 |
 | `sim/engine/liveMatch.js` | 직접 뛰는 실시간 엔진(1/60초): 매치 엔진 위에 사람이 조작하는 선수. 차기 전 예비 동작, 달려들기, 개인기, 겨눈 슛, 4초 룰, 난이도 (테스트: `liveMatch.test.js`) |
 | `sim/playView.js` | 직접 뛰는 화면: 따라다니는 카메라, 패스 길 점선, 힘 막대, 작은 지도, 다시 보기 표시 |
 | `sim/play/controls.js`, `sim/play/sfx.js`, `sim/play/playUi.js` | 조이스틱·단추·글쇠·게임패드, 그 자리에서 만드는 효과음, 안내 화면 조각. 배드민턴과 같은 파일 |
@@ -38,7 +38,8 @@
 | `sim/commentary.js` | 엔진 이벤트 → 중계 문장과 전술 노트 |
 | `sim/assistant.js` | 조수 코치 조언, 상대 살펴보기, 추천 작전, 이길 확률 |
 | `sim/charts.js`, `sim/matchReport.js` | 통계 막대·흐름·슛 지도 등 그림과 경기 후 분석 화면 |
-| `sim/matchCenter.js` | 모의경기 첫 화면: 대진, 감독할 팀, 보는 방식, 상대 살펴보기, 출전 명단 |
+| `sim/play/modePick.js`, `sim/modeScenes.js` | 관전/플레이 모드 고르기 카드와 시작 단추(배드민턴과 같은 파일, 테스트: `modePick.test.js`), 카드 안의 움직이는 풋살 그림 |
+| `sim/matchCenter.js` | 모의경기 첫 화면: 모드 고르기, 대진, 감독할 팀, 보는 방식, 상대 살펴보기, 출전 명단 |
 | `sim/roster.js` | 팀 짜기 화면, 경기 대진(홈·원정), 출전 5명·교체 명단 |
 | `sim/tactics.js`, `sim/formation.js` | 팀 전술(압박·폭·공격 방향)과 시작 위치 저장(localStorage) |
 | `sim/tacticsBoard.js` | 감독용 전술판: 선수·공 끌기, 달리기/패스 화살표, 장면 저장·재생, 전체 화면, 경기 시작 위치로 저장 |

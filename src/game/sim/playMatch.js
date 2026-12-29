@@ -1,5 +1,5 @@
 /**
- * 직접 뛰기: 조이스틱과 단추로 선수를 움직이는 풋살 경기
+ * 플레이 모드(직접 뛰기): 조이스틱과 단추로 선수를 움직이는 풋살 경기
  *
  * - 엔진(engine/liveMatch.js)을 1/60초씩 돌리고, 화면(playView.js)은 바로 그 순간을 그려요.
  * - 조작 방식: '공 따라 바꾸기'(공 가진 선수를 조작) / '한 선수만'(내 선수로만 뛰기)
@@ -91,7 +91,7 @@ class PlayDirector {
 
   intro() {
     const E = this.E; const me = E.ctl; const kit = this.kits[this.side]; const touch = isTouch(); const mates = E.teams[this.side].list; const L = LEVELS[this.set.level]?.label;
-    this.md.overlay(`<div class="pl-in pl-two"><div><p class="md-rep-res">직접 뛰기 · ${escapeHtml(L)}</p><canvas class="pl-stage" id="plStage"></canvas>
+    this.md.overlay(`<div class="pl-in pl-two"><div><p class="md-rep-res">플레이 모드 · ${escapeHtml(L)}</p><canvas class="pl-stage" id="plStage"></canvas>
 <h4>${this.lock ? `${escapeHtml(me.p.name)} 선수로 뛰어요` : `${escapeHtml(kit.name)}, 공 가진 선수를 움직여요`}</h4>
 <h5 class="md-h">오늘의 미션</h5>${missionList(this.missions)}</div>
 <div><h5 class="md-h">조작</h5>${howTo({ touch, stick: '왼쪽 아래를 누르고 끌기', rows: [{ k: '패스', d: '초록 점선 친구에게. 길게 누르면 띄워 줘요' }, { k: '슛', d: '누르는 동안 힘이 차요. 놓으면 슛!' }, { k: '개인기', d: '상대가 달려들 때 누르면 쏙 피해요' }, { k: '뺏기', d: '공이 없을 때 슛 단추가 바뀌어요' }], keys: [['방향키', '움직이기'], ['Z', '패스 (길게: 띄우기)'], ['X', '슛 (누르는 만큼 세게) · 뺏기'], ['C', '개인기 · 슬라이딩'], ['Shift', '질주'], ['Esc', '잠깐 멈춤']] })}
